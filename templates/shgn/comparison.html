@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Переналадка участка ШГН</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; color: #172f30; background: #f5f6f2; font-family: Inter, Arial, sans-serif; }
+    main { max-width: 760px; margin: 8vh auto; padding: 24px; }
+    h1 { font-size: clamp(2rem, 6vw, 3.2rem); margin: 0 0 32px; line-height: 1.1; }
+    fieldset { border: 0; padding: 0; margin: 0; }
+    legend { margin-bottom: 12px; }
+    .choices, dl { display: flex; flex-wrap: wrap; gap: 12px; }
+    button { font: inherit; background: white; color: inherit; border: 1px solid #81928d;
+      border-radius: 6px; padding: 12px 16px; cursor: pointer; }
+    button[aria-pressed="true"] { color: white; background: #19584f; border-color: #19584f; }
+    button:focus-visible { outline: 3px solid #1b75b5; outline-offset: 3px; }
+    dl { margin: 32px 0 0; }
+    dl div { flex: 1 1 215px; background: white; padding: 22px; border-top: 3px solid #528477; }
+    dd { margin: 10px 0 0; font-size: 2rem; font-variant-numeric: tabular-nums; }
+    [role="alert"] { color: #982f19; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Переналадка участка ШГН</h1>
+    <fieldset id="setup">
+      <legend>Время наладки на партию</legend>
+      <div class="choices">
+        <button type="button" data-minutes="{{ base_minutes }}" aria-pressed="true">Текущее · {{ base_minutes }} мин</button>
+        <button type="button" data-minutes="{{ target_minutes }}" aria-pressed="false">Целевое · {{ target_minutes }} мин</button>
+      </div>
+    </fieldset>
+    <dl aria-live="polite" aria-atomic="true">
+      <div><dt>Выпуск участка</dt><dd><span id="output">{{ '%g'|format(initial.output_per_hour)|replace('.', ',') }}</span> шт/ч</dd></div>
+      <div><dt>Цикл партии</dt><dd><span id="cycle">{{ '%g'|format(initial.batch_cycle_min)|replace('.', ',') }}</span> мин</dd></div>
+    </dl>
+    <p role="alert" id="error" hidden></p>
+  </main>
+  <script>
+    const setup = document.querySelector("#setup");
+    const buttons = setup.querySelectorAll("button");
+    const error = document.querySelector("#error");
+    const number = new Intl.NumberFormat("ru-RU", {maximumFractionDigits: 2});
+
+    setup.addEventListener("click", async event => {
+      const selected = event.target.closest("button");
+      if (!selected || selected.getAttribute("aria-pressed") === "true") return;
+      setup.disabled = true;
+      error.hidden = true;
+      try {
+        const response = await fetch({{ url_for('calc_web.calculate')|tojson }}, {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({setup_min: Number(selected.dataset.minutes)})
+        });
+        if (!response.ok) throw new Error();
+        const metrics = await response.json();
+        document.querySelector("#output").textContent = number.format(metrics.output_per_hour);
+        document.querySelector("#cycle").textContent = number.format(metrics.batch_cycle_min);
+        for (const button of buttons) button.setAttribute("aria-pressed", String(button === selected));
+      } catch {
+        error.textContent = "Не удалось получить расчёт. Попробуйте ещё раз.";
+        error.hidden = false;
+      } finally {
+        setup.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>

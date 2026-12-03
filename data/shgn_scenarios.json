@@ -1,0 +1,47 @@
+{
+  "dataset": "shgn-s0-v1",
+  "scenarios": [
+    {
+      "code": "S0",
+      "name": "Базовый участок",
+      "changes": {},
+      "investment_rub": 0
+    },
+    {
+      "code": "S1",
+      "name": "Быстрая переналадка",
+      "changes": {"setup_min": 8},
+      "investment_rub": 50000
+    },
+    {
+      "code": "S2",
+      "name": "Увеличение партии до 20 втулок",
+      "changes": {"batch_size": 20},
+      "investment_rub": 10000
+    },
+    {
+      "code": "S3",
+      "name": "Второй станок и второй оператор",
+      "changes": {"machines": 2, "operators": 2},
+      "investment_rub": 4000000
+    },
+    {
+      "code": "S4",
+      "name": "Ускоренный контроль",
+      "changes": {"qc_min": 1},
+      "investment_rub": 20000
+    },
+    {
+      "code": "S5",
+      "name": "Два станка и один оператор",
+      "changes": {"machines": 2},
+      "investment_rub": 4000000
+    },
+    {
+      "code": "S6",
+      "name": "Три станка, три оператора и быстрая переналадка",
+      "changes": {"setup_min": 8, "machines": 3, "operators": 3},
+      "investment_rub": 8050000
+    }
+  ]
+}

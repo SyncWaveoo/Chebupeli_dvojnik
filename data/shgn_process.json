@@ -1,0 +1,97 @@
+{
+  "dataset": "shgn-s0-v1",
+  "name": "Механический участок втулок ШГН",
+  "parameters": {
+    "batch_size": 10,
+    "shift_hours": 8,
+    "workdays_month": 22,
+    "plan_per_shift": 80,
+    "demand_per_hour": null,
+    "price_rub_pc": 500,
+    "blank_rub_pc": 120,
+    "roi_horizon_months": 36,
+    "u0_min": 1,
+    "setup_min": 20,
+    "u2_min": 4,
+    "qc_min": 1.5,
+    "u4_min": 1,
+    "machines": 1,
+    "operators": 1,
+    "setup_workers": 1,
+    "qc_workers": 1,
+    "store_workers": 1
+  },
+  "resources": [
+    {
+      "id": "cnc",
+      "name": "Станок ЧПУ",
+      "quantity_param": "machines",
+      "rate_rub_per_hour": 1500
+    },
+    {
+      "id": "operator",
+      "name": "Оператор",
+      "quantity_param": "operators",
+      "rate_rub_per_hour": 300
+    },
+    {
+      "id": "setter",
+      "name": "Наладчик",
+      "quantity_param": "setup_workers",
+      "rate_rub_per_hour": 400
+    },
+    {
+      "id": "inspector",
+      "name": "Контролёр ОТК",
+      "quantity_param": "qc_workers",
+      "rate_rub_per_hour": 300
+    },
+    {
+      "id": "storekeeper",
+      "name": "Кладовщик",
+      "quantity_param": "store_workers",
+      "rate_rub_per_hour": 250
+    }
+  ],
+  "stages": [
+    {
+      "id": "У0",
+      "name": "Приёмка заготовок",
+      "duration_min_param": "u0_min",
+      "time_basis": "per_piece",
+      "resource_ids": ["storekeeper"]
+    },
+    {
+      "id": "У1",
+      "name": "Переналадка станка",
+      "duration_min_param": "setup_min",
+      "time_basis": "per_batch",
+      "resource_ids": ["cnc", "setter"]
+    },
+    {
+      "id": "У2",
+      "name": "Обработка на станке",
+      "duration_min_param": "u2_min",
+      "time_basis": "per_piece",
+      "resource_ids": ["cnc", "operator"]
+    },
+    {
+      "id": "У3",
+      "name": "Контроль размеров",
+      "duration_min_param": "qc_min",
+      "time_basis": "per_piece",
+      "resource_ids": ["inspector"]
+    },
+    {
+      "id": "У4",
+      "name": "Сдача на склад",
+      "duration_min_param": "u4_min",
+      "time_basis": "per_piece",
+      "resource_ids": ["storekeeper"]
+    }
+  ],
+  "batch_cycle": {
+    "start_stage_id": "У1",
+    "end_stage_id": "У3"
+  }
+}
