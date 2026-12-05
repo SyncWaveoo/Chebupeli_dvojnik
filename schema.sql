@@ -60,8 +60,8 @@ CREATE TABLE IF NOT EXISTS scenario (
 CREATE TABLE IF NOT EXISTS scenario_param (
     id INTEGER PRIMARY KEY,
     scenario_id INTEGER NOT NULL REFERENCES scenario(id),
-    stage_id INTEGER NOT NULL REFERENCES stage(id),
-    process_id INTEGER NOT NULL REFERENCES process(id),
+    stage_id INTEGER REFERENCES stage(id),
+    resource_id INTEGER REFERENCES resource(id),
     param_key TEXT NOT NULL,
     value_num REAL NOT NULL,
     unit TEXT NOT NULL   
