@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block zagolovok %}Было / Стало{% endblock %}
+{% block soderzhimoe %}
+<h1>Сравнение «Было / Стало»</h1>
+<table>
+  <tr><th>Показатель</th><th>Было</th><th>Стало</th><th>Изменение</th></tr>
+  {% for s in stroki %}
+    <tr>
+      <td>{{ s.naz }}</td>
+      <td>{{ "%.2f"|format(s.bylo) }}</td>
+      <td>{{ "%.2f"|format(s.stalo) }}</td>
+      <td class="{{ 'lushe' if s.lushe else ('huzhe' if s.huzhe else '') }}">{{ "%+.2f"|format(s.stalo - s.bylo) }}</td>
+    </tr>
+  {% endfor %}
+</table>
+{% endblock %}
