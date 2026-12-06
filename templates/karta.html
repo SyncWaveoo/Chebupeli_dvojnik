@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block zagolovok %}Карта потока{% endblock %}
+{% block soderzhimoe %}
+<h1>Карта потока</h1>
+<p>{{ d.process.name }} · {{ d.scenario.name }} · партия {{ d.process.batch_size }} шт</p>
+
+<svg viewBox="0 0 1100 220" class="karta">
+  <rect width="1100" height="220" fill="#0C0D10" rx="10"/>
+  {% for e in d.etapy %}
+    {% set x = 20 + loop.index0 * 215 %}
+    {% set zagruzka = d.result.загрузка.get(e.resursy[0], 0) %}
+    {% set uzkiy = e.resursy | select('in', d.result.узкие) | list | length > 0 %}
+    <rect x="{{ x }}" y="40" width="195" height="120" rx="8"
+          fill="{{ '#FFDE59' if uzkiy else '#1A1D23' }}"
+          stroke="{{ '#0C0D10' if uzkiy else '#343A44' }}"/>
+    <text x="{{ x + 12 }}" y="62" font-size="12" font-family="monospace"
+          fill="{{ '#4D4525' if uzkiy else '#FFDE59'}}">{{ e.code }}</text>
+    <text x="{{ x + 12 }}" y="86" font-size="13" font-weight="700"
+          fill="{{ '#0C0D10' if uzkiy else '#FFFFFF' }}">{{ e.name }}</text>
+    <text x="{{ x + 12 }}" y="108" font-size="12"
+          fill="{{ '#4D4525' if uzkiy else '#9AA0AA' }}">
+      {{ e.duration.min }} мин/{{ e.time_basis }}</text>
+    <text x="{{ x + 12 }}" y="136" font-size="13" font-weight="700"
+          fill="{{ '#0C0D10' if uzkiy else '#FFFFFF' }}">{{ "%.1f"|format(zagruzka) }}%</text>
+    {% if uzkiy %}
+      <text x="{{ x + 12 }}" y="154" font-size="10" font-weight="800" fill="#0C0D10">ОГРАНИЧЕНИЕ</text>
+    {% endif %}
+  {% endfor %}
+</svg>
+
+<h2>Загрузка ресурсов</h2>
+<table>
+  <tr><th>Ресурс</th><th>Мощность, шт/ч</th><th>Загрузка</th><th>Признак</th></tr>
+  {% for r in d.resursy %}
+    {% set z = d.result.загрузка.get(r.code, 0) %}
+    <tr>
+      <td>{{ r.name }}</td>
+      <td>{{ "%.2f"|format(d.result.мощность.get(r.code, 0)) }}</td>
+      <td>{{ "%.1f"|format(z) }}%</td>
+      <td>{% if z >= 99.9 %}перегрузка{% elif z < 60 %}простой {{ "%.1f"|format(100 - z) }}%{% else %}норма{% endif %}</td>
+    </tr>
+  {% endfor %}
+</table>
+{% endblock %}
