@@ -16,13 +16,13 @@
     </nav>
     <form method="post" action="{{ url_for('perehod') }}">
       <button class="glavnaya-knopka" type="submit">
-        {% if aktiv == 'S0' %}Перевести в целевое{% else %}Вернуть в текущее{% endif %}
+        {% if состояние.сценарий == 'S0' %}Перевести в целевое{% else %}Вернуть в текущее{% endif %}
       </button>
     </form>
-    <form method="post" action="{{ url_for('режим') }}">
+    <form method="post" action="{{ url_for('rezhim') }}">
       <input type="hidden" name="nazad" value="{{ request.path }}">
       <button class="glavnaya-knopka" type="submit">
-        {% if состояние,режим == 'оценка' %}Включить прогон потока{% else %}Вернуть быструю оценку{% endif %} 
+        {% if состояние.режим == 'оценка' %}Включить прогон потока{% else %}Вернуть быструю оценку{% endif %} 
       </button>
     </form>
   </header>
