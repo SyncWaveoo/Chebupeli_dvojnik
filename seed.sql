@@ -29,8 +29,8 @@ VALUES
     (1, 1, 'S0', 'Текущее состояние', 'рассчитан', 0, 'Одна переналадка 20 минут на партию из 10 втулок.'),
     (2, 1, 'S1', 'Целевое: быстрая переналадка', 'рассчитан', 50000, 'Наладка сокращена с 20 до 8 минут.');
 
-INSERT OR IGNORE INTO scenario_param (id, scenario_id, stage_id, param_key, value_num, unit)
-VALUES (1, 2, 2, 'норматив', 8.0, 'мин/партию');
+INSERT OR IGNORE INTO scenario_param (id, scenario_id, stage_id, resource_id, param_key, value_num, unit)
+VALUES (1, 2, 2, NULL, 'норматив', 8.0, 'мин/партию');
 
 INSERT OR IGNORE INTO role (id, name)
 VALUES (1, 'Руководитель'), (2, 'Гость'), (3, 'Администратор');
