@@ -2,42 +2,49 @@
 {% block zagolovok %}Карта потока{% endblock %}
 {% block soderzhimoe %}
 <h1>Карта потока</h1>
-<p>{{ d.process.name }} · {{ d.scenario.name }} · партия {{ d.process.batch_size }} шт</p>
+<p>{{ данные.процесс.name }} · сценарий {{ состояние.сценарий }} ·
+   партия {{ данные.процесс.parameters.batch_size }} шт</p>
 
 <svg viewBox="0 0 1100 220" class="karta">
   <rect width="1100" height="220" fill="#0C0D10" rx="10"/>
-  {% for e in d.etapy %}
+  {% for s in данные.процесс.stages %}
     {% set x = 20 + loop.index0 * 215 %}
-    {% set zagruzka = d.result.загрузка.get(e.resursy[0], 0) %}
-    {% set uzkiy = e.resursy | select('in', d.result.узкие) | list | length > 0 %}
+    {% set флаг = namespace(узкий=false) %}
+    {% for r in s.resource_ids %}
+      {% if r in данные.д.узкие %}{% set флаг.узкий = true %}{% endif %}
+    {% endfor %}
     <rect x="{{ x }}" y="40" width="195" height="120" rx="8"
-          fill="{{ '#FFDE59' if uzkiy else '#1A1D23' }}"
-          stroke="{{ '#0C0D10' if uzkiy else '#343A44' }}"/>
-    <text x="{{ x + 12 }}" y="62" font-size="12" font-family="monospace"
-          fill="{{ '#4D4525' if uzkiy else '#FFDE59'}}">{{ e.code }}</text>
-    <text x="{{ x + 12 }}" y="86" font-size="13" font-weight="700"
-          fill="{{ '#0C0D10' if uzkiy else '#FFFFFF' }}">{{ e.name }}</text>
-    <text x="{{ x + 12 }}" y="108" font-size="12"
-          fill="{{ '#4D4525' if uzkiy else '#9AA0AA' }}">
+          fill="{{ '#FFDE59' if флаг.узкий else '#1A1D23' }}"
+          stroke="{{ '#0C0D10' if флаг.узкий else '#343A44' }}" stroke-width="2"/>
+    <text x="{{ x + 12 }}" y="64" font-size="12" font-family="monospace"
+          fill="{{ '#4D4525' if флаг.узкий else '#FFDE59'}}">{{ s.id }}</text>
+    <text x="{{ x + 12 }}" y="88" font-size="13" font-weight="700"
+          fill="{{ '#0C0D10' if флаг.узкий else '#FFFFFF' }}">{{ s.name }}</text>
+    <text x="{{ x + 12 }}" y="112" font-size="12"
+          fill="{{ '#4D4525' if флаг.узкий else '#9AA0AA' }}">
       {{ e.duration.min }} мин/{{ e.time_basis }}</text>
     <text x="{{ x + 12 }}" y="136" font-size="13" font-weight="700"
-          fill="{{ '#0C0D10' if uzkiy else '#FFFFFF' }}">{{ "%.1f"|format(zagruzka) }}%</text>
-    {% if uzkiy %}
-      <text x="{{ x + 12 }}" y="154" font-size="10" font-weight="800" fill="#0C0D10">ОГРАНИЧЕНИЕ</text>
+          fill="{{ '#0C0D10' if флаг.узкий else '#FFFFFF' }}">
+      {{ данные.процесс.parameters[s.duration_min_param] }}
+      мин/{{ 'партию' if s.time_basis == 'per_batch' else 'шт' }}</text>
+    {% if флаг.узкий %}
+      <text x="{{ x + 12 }}" y="136" font-size="10" font-weight="800" fill="#0C0D10">ОГРАНИЧЕНИЕ</text>
     {% endif %}
   {% endfor %}
 </svg>
 
 <h2>Загрузка ресурсов</h2>
 <table>
-  <tr><th>Ресурс</th><th>Мощность, шт/ч</th><th>Загрузка</th><th>Признак</th></tr>
-  {% for r in d.resursy %}
-    {% set z = d.result.загрузка.get(r.code, 0) %}
+  <tr><th>Ресурс</th><th>Загрузка</th><th>Признак</th></tr>
+  {% for r in данные.процесс.resources %}
+    {% set ст = данные.д.ресурсы.get(r.id) %}
+    {% set з = ст.load_pct if ст and ст.load_pct is not none else 0 %}
     <tr>
       <td>{{ r.name }}</td>
-      <td>{{ "%.2f"|format(d.result.мощность.get(r.code, 0)) }}</td>
-      <td>{{ "%.1f"|format(z) }}%</td>
-      <td>{% if z >= 99.9 %}перегрузка{% elif z < 60 %}простой {{ "%.1f"|format(100 - z) }}%{% else %}норма{% endif %}</td>
+      <td>{{ "%.1f"|format(з) }}%</td>
+      <td>{% if з >= 99.9 %}перегрузка - ограничение
+          {% elif з < 60 %}простой {{ "%.1f"|format(100 - з) }}%
+          {% else %}норма{% endif %}</td>
     </tr>
   {% endfor %}
 </table>

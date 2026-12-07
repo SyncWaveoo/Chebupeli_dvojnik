@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block soderzhimoe %}
+<h1>Проверка программиста</h1>
+<p>Файл <code>config.py</code>, строка <code>BATCH_SIZE_DEFAULT</code>: сейчас <b>{{ tekushiy }}</b>.</p>
+<table>
+  <tr><th>Показатель</th><th>Партия {{ tekushiy }}</th><th>Партия 1</th><th>Отклонение</th></tr>
+  {% for s in stroki %}
+    <tr><td>{{ s.naz }}</td><td>{{ "%.2f"|format(s.a) }}</td></tr>
+  {% endfor %}
+</table>
+{% endblock %}

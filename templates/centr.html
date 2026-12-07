@@ -2,16 +2,22 @@
 {% block zagolovok %}Информационный центр{% endblock %}
 {% block soderzhimoe %}
 <h1>Информационный центр</h1>
+<p>Сценарий {{ состояние.сценарий }} · режим {{ состояние.режим }}
+   {% if состояние.режим == 'прогон' %}· брак {{ д.брак }} шт{% endif %}</p>
 <div class="pokazateli">
-  <div class="pok"><label>Выпуск</label><b>{{ "%.2f"|format(d.result.выпуск) }}</b><small>шт/ч</small></div>
-  <div class="pok"><label>Время протекания</label><b>{{ "%.1f"|format(d.result.впп) }}</b><small>мин</small></div>
-  <div class="pok"><label>Запасы</label><b>{{ "%.2f"|format(d.result.запасы) }}</b><small>шт</small></div>
-  <div class="pok"><label>План смены</label><b>{{ d.result.план }}</b><small>шт</small></div>
-  <div class="pok"><label>Факт смены</label><b>{{ "%.0f"|format(d.result.факт) }}</b><small>шт</small></div>
-  <div class="pok"><label>Отклонение</label><b>{{ "%+.0f"|format(d.result.отклонение) }}</b><small>шт</small></div>
+  <div class="pok"><label>Выпуск</label><b>{{ "%.2f"|format(д.выпуск) }}</b><small>шт/ч</small></div>
+  <div class="pok"><label>Время протекания</label><b>{{ "%.1f"|format(д.впп) if д.впп is not none else "-" }}</b><small>мин</small></div>
+  <div class="pok"><label>Запасы</label><b>{{ "%.2f"|format(д.запасы) }}</b><small>шт</small></div>
+  <div class="pok"><label>План смены</label><b>{{ "%.0f"|format(д.план) if д.план is not none else "-" }}</b><small>шт</small></div>
+  <div class="pok"><label>Факт смены</label><b>{{ "%.0f"|format(д.факт) }}</b><small>шт</small></div>
+  <div class="pok"><label>Отклонение</label><b>{{ "%+.0f"|format(д.отклонение) if д.отклонение is not none else "-" }}</b><small>шт</small></div>
 </div>
 <h2>Экономика</h2>
-<p>Себестоимость {{ "%.2f"|format(d.result.себестоимость) }} Руб/шт · маржа {{ "%.2f"|format(d.result.маржа) }} Руб/шт · цикл партии {{ "%.1f"|format(d.result.цикл_партии) }} мин</p>
-<p>Режим: {{ состояние.режим }} · сценарий {{ состояние.сценарий }}
-   {% if состояние.режим == 'прогон' %}· брак {{ д.брак }} шт{% endif %}</p>
+<p>Себестоимость {{ "%.2f"|format(д.себестоимость) if д.себестоимость is not none else "-" }} Руб/шт ·
+   маржа {{ "%.2f"|format(д.маржа) if д.маржа is not none else "-" }} Руб/шт ·
+   цикл партии {{ "%.1f"|format(д.цикл) if д.цикл is not none else "-" }} мин ·
+   эффект {{ "%.0f"|format(д.эффект) if д.эффект is not none else "-" }} Руб/мес</p>
+
+<h2>Ограничение</h2>
+<p>Узкое место: <b>{{ д.узкие|join(", ") if д.узкие else "участок остановлен" }}</b></p>
 {% endblock %}

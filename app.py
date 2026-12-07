@@ -93,5 +93,27 @@ def rezhim():
     СОСТОЯНИЕ["режим"] = "прогон" if СОСТОЯНИЕ["режим"] == "оценка" else "оценка"
     return redirect(request.form.get("nazad") or url_for("centr"))
 
+@app.route("/proverka")
+def proverka():
+    процесс = bridge.собрать_процесс()
+    база = calc.аналитика(процесс, bridge.собрать_процесс("S0"))
+    этапы = процесс["stages"]
+    ресурсы = процесс["resources"]
+
+    def с_партией(b):
+        p = dict(процесс)
+        p["parameters"] = dict(процесс["parameters"], batch_size=b)
+        return calc.аналитика(p, {"changes": {"batch_size": b}, "investment_rub": 0})
+
+    r2 = с_партией(config.BATCH_SIZE_DEFAULT)
+    r1 = с_партией(1)
+    ключи = [("output_per_hour", "Выпуск, шт/ч"), ("lead_time_min", "Время протекания, мин"),
+             ("batch_cycle_min", "Цикл партии, мин"), ("wip_pieces", "Запасы, шт"),
+             ("shift_output", "Факт смены, шт"), ("cost_rub_pc", "Себестоимость, Руб/шт")]
+    stroki = [{"naz": название, "a": r2[k], "b": r1[k], "d": r1[k] - r2[k]}
+              for k, название in ключи]
+    return render_template("proverka.html", stroki=stroki, 
+                           tekushiy=config.BATCH_SIZE_DEFAULT, состояние=СОСТОЯНИЕ)
+
 if __name__ == "__main__":
     app.run(debug=True)
