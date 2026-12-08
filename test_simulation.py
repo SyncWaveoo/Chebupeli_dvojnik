@@ -1,6 +1,8 @@
 import json
+import sys
 import unittest
 from pathlib import Path
+from time import perf_counter
 
 from calc import аналитика, прогон
 
@@ -44,6 +46,42 @@ class FlowTests(unittest.TestCase):
         self.assertAlmostEqual(m["lead_time_min"], sum(times)/len(times))
         self.assertEqual(m["resources"]["cnc"]["load_pct"], 100)
 
+    def test_shared_fields_and_economics(self):
+        scenarios = json.loads((DATA / "shgn_scenarios.json").read_text(encoding="utf-8"))["scenarios"]
+        keys = ("output_per_hour", "batch_cycle_min", "cost_rub_pc", "margin_rub_pc",
+                "effect_rub_month", "payback_month", "roi_pct", "shift_output",
+                "shift_deviation", "plan_per_shift", "bottleneck_resource_ids",
+                "rejected_pieces", "reworked_pieces", "scrap_final_pieces")
+        for scenario, expected_cost, expected_effect in [(scenarios[0], 319.17, 0),
+                                                          (scenarios[1], 281.17, 79567)]:
+            with self.subTest(scenario=scenario["code"]):
+                estimate = аналитика(self.process, scenario)
+                m = self.simulate(scenario)["metrics"]
+                self.assertEqual((estimate["method"], m["method"]), ("analytic", "simulation"))
+                for key in keys:
+                    if isinstance(estimate[key], float):
+                        self.assertAlmostEqual(m[key], estimate[key], msg=key)
+                    else:
+                        self.assertEqual(m[key], estimate[key], key)
+                self.assertEqual(round(m["cost_rub_pc"], 2), expected_cost)
+                self.assertEqual(round(m["effect_rub_month"]), expected_effect)
+                self.assertEqual(m["completed_pieces"], m["shift_output"])
+                self.assertEqual(m["deviation_pieces"], m["shift_deviation"])
+
+    def test_cost_uses_observed_busy_minutes(self):
+        m = self.simulate(warmup_min=0, reject_probability=0.25)["metrics"]
+        labor_rub = sum(m["resources"][r["id"]]["busy_min"] * r["rate_rub_per_hour"]/60
+                        for r in self.process["resources"])
+        self.assertAlmostEqual(m["cost_rub_pc"], 120 + labor_rub/m["completed_pieces"])
+        empty = self.simulate(reject_probability=1)["metrics"]
+        self.assertIsNone(empty["cost_rub_pc"])
+        self.assertIsNone(empty["margin_rub_pc"])
+
+    def test_default_warmup_is_one_shift_for_custom_windows(self):
+        result = self.simulate(duration_min=120)
+        self.assertEqual(result["warmup_min"], 480)
+        self.assertEqual(result["metrics"]["completed_pieces"], 20)
+
     def test_reproducibility_and_observation_intervals(self):
         opts = dict(spread=0.15, buffers={"У2": 1, "У3": 0}, reject_probability=0.05)
         first = self.simulate(**opts)
@@ -81,9 +119,15 @@ class FlowTests(unittest.TestCase):
     def test_blocking_from_slow_control_and_starvation_from_low_supply(self):
         m = self.simulate({"qc_min": 8}, buffers={"У3": 0}, arrival_per_hour=22)["metrics"]
         self.assertGreater(m["resources"]["cnc"]["blocked_pct"], 0)
+        self.assertLess(m["resources"]["inspector"]["load_pct"], 99.9)
+        self.assertEqual(m["bottleneck_resource_ids"], ["inspector"])
         low = self.simulate(arrival_per_hour=5)["metrics"]
         self.assertEqual(low["output_per_hour"], 5)
+        self.assertEqual(low["bottleneck_resource_ids"], [])
         self.assertGreater(low["resources"]["cnc"]["starved_pct"], 0)
+        intermittent = self.simulate({"qc_min": 8}, buffers={"У3": 0}, arrival_per_hour=3)["metrics"]
+        self.assertGreater(intermittent["resources"]["cnc"]["blocked_pct"], 0)
+        self.assertEqual(intermittent["bottleneck_resource_ids"], [])
 
     def test_pause_resume_and_end_boundary(self):
         # Одно изделие поступает в 0, длительность 10. Из-за двух пересекающихся
@@ -108,6 +152,54 @@ class FlowTests(unittest.TestCase):
         self.assertEqual((m["completed_pieces"], m["rejected_pieces"]), (0, 80))
         self.assertEqual(m["deviation_pieces"], -80)
 
+    def test_rework_follows_route_and_final_scrap_reconciles(self):
+        opts = dict(warmup_min=0, buffers={"У2": 0, "У3": 0}, rework_stage_id="У2",
+                    reject_probability=0.5, max_reworks=1)
+        run = self.simulate(**opts)
+        reworked, exits, scrap = set(), set(), set()
+        paths = {}
+        for e in run["events"]:
+            if e["event"] == "start":
+                paths.setdefault(e["piece"], []).append(e["stage_id"])
+            elif e["event"] == "rework":
+                self.assertNotIn(e["piece"], reworked)
+                reworked.add(e["piece"])
+            elif e["event"] in ("exit", "reject"):
+                self.assertNotIn(e["piece"], exits | scrap)
+                (exits if e["event"] == "exit" else scrap).add(e["piece"])
+        self.assertTrue(exits & reworked)
+        self.assertTrue(scrap)
+        self.assertTrue(scrap <= reworked)
+        for piece in (exits | scrap) & reworked:
+            self.assertEqual([s for s in paths[piece] if s in ("У2", "У3")],
+                             ["У2", "У3", "У2", "У3"])
+        m = run["metrics"]
+        self.assertEqual(m["completed_pieces"], len(exits))
+        self.assertEqual(m["reworked_pieces"], len(reworked))
+        self.assertEqual(m["scrap_final_pieces"], len(scrap))
+        self.assertEqual(m["rejected_pieces"], len(scrap))
+        self.assertEqual(m, self.simulate(**opts, trace=False)["metrics"])
+
+    def test_multiple_returns_count_distinct_pieces_and_close_batches_once(self):
+        run = self.simulate({"machines": 2, "operators": 2}, warmup_min=0, max_reworks=2,
+                            reject_probability=1, rework_stage_id="У2")
+        reworks = [e for e in run["events"] if e["event"] == "rework"]
+        rejected = [e for e in run["events"] if e["event"] == "reject"]
+        self.assertTrue(rejected)
+        self.assertEqual(max(e["attempt"] for e in reworks), 2)
+        self.assertEqual(run["metrics"]["reworked_pieces"], len({e["piece"] for e in reworks}))
+        batches = {}
+        for e in rejected:
+            batches[e["batch"]] = batches.get(e["batch"], 0) + 1
+        self.assertEqual(run["metrics"]["completed_cycles"], sum(n == 10 for n in batches.values()))
+        self.assertEqual(run["metrics"]["completed_pieces"], 0)
+
+    def test_invalid_rework_routes(self):
+        for opts in ({"max_reworks": 1}, {"rework_stage_id": "У1"}, {"rework_stage_id": "У4"},
+                     {"rework_stage_id": "У2", "max_reworks": -1}):
+            with self.subTest(settings=opts), self.assertRaises(ValueError):
+                self.simulate(**opts)
+
     def test_no_supply_and_invalid_settings(self):
         m = self.simulate(arrival_per_hour=0)["metrics"]
         self.assertEqual(m["wip_pieces"], 0)
@@ -117,3 +209,25 @@ class FlowTests(unittest.TestCase):
                 self.simulate(**opts)
         with self.assertRaises(ValueError):
             self.simulate(seed=None)
+
+
+def benchmark_10000():
+    """ТС-06. Время вызова прогон() с полным журналом, без загрузки файла."""
+    process = json.loads((DATA / "shgn_process.json").read_text(encoding="utf-8"))
+    settings = {"warmup_min": 480, "duration_min": 60000, "trace": True}
+    for repeat in range(1, 6):
+        started = perf_counter()
+        result = прогон(process, {}, 17, settings)
+        seconds = perf_counter() - started
+        good = result["metrics"]["completed_pieces"]
+        if good != 10000:
+            raise AssertionError(f"Ожидалось 10 000 годных деталей, получено {good}")
+        print(f"Прогон {repeat}: {good} годных, {len(result['events'])} событий, {seconds:.3f} с")
+        del result
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] == ["--benchmark"]:
+        benchmark_10000()
+    else:
+        unittest.main()
