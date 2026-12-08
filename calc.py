@@ -156,8 +156,7 @@ def аналитика(процесс, сценарий):
     base = процесс["parameters"]
     baseline = result if params == base else _operating_metrics(процесс, base)
     result.update(_investment_metrics(params, investment, result["output_per_hour"], baseline))
-    # В нормативной оценке базовые операции выполняются без брака.
-    result.update(method="analytic", rejected_pieces=0, reworked_pieces=0, scrap_final_pieces=0)
+    result["method"] = "аналитика"
     return result
 
 
@@ -242,7 +241,7 @@ def прогон(процесс, сценарий, зерно, настройк�
     base = процесс["parameters"]
     baseline = reference if params == base else _operating_metrics(процесс, base)
     m.update(_investment_metrics(params, investment, m["output_per_hour"], baseline))
-    m.update(method="simulation", cost_rub_pc=cost,
+    m.update(method="прогон", cost_rub_pc=cost,
              margin_rub_pc=price-cost if price is not None and cost is not None else None,
              shift_output=m["completed_pieces"], shift_deviation=m["deviation_pieces"],
              plan_per_shift=m["plan_pieces"])

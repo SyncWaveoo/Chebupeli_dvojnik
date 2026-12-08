@@ -50,14 +50,19 @@ class FlowTests(unittest.TestCase):
         scenarios = json.loads((DATA / "shgn_scenarios.json").read_text(encoding="utf-8"))["scenarios"]
         keys = ("output_per_hour", "batch_cycle_min", "cost_rub_pc", "margin_rub_pc",
                 "effect_rub_month", "payback_month", "roi_pct", "shift_output",
-                "shift_deviation", "plan_per_shift", "bottleneck_resource_ids",
-                "rejected_pieces", "reworked_pieces", "scrap_final_pieces")
+                "shift_deviation", "plan_per_shift", "bottleneck_resource_ids")
         for scenario, expected_cost, expected_effect in [(scenarios[0], 319.17, 0),
                                                           (scenarios[1], 281.17, 79567)]:
             with self.subTest(scenario=scenario["code"]):
                 estimate = аналитика(self.process, scenario)
                 m = self.simulate(scenario)["metrics"]
-                self.assertEqual((estimate["method"], m["method"]), ("analytic", "simulation"))
+                self.assertEqual((estimate["method"], m["method"]), ("аналитика", "прогон"))
+                for key in ("lead_time_min", "wip_pieces", "resources"):
+                    self.assertIn(key, estimate)
+                    self.assertIn(key, m)
+                for key in ("rejected_pieces", "reworked_pieces", "scrap_final_pieces"):
+                    self.assertNotIn(key, estimate)
+                    self.assertEqual(m[key], 0)
                 for key in keys:
                     if isinstance(estimate[key], float):
                         self.assertAlmostEqual(m[key], estimate[key], msg=key)
