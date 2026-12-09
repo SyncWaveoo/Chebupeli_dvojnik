@@ -1,0 +1,217 @@
+{% extends "base.html" %}
+{% block zagolovok %}Разбор проблем{% endblock %}
+{% block soderzhimoe %}
+
+<div class="page-head">
+  <h1>Разбор проблем</h1>
+  <p class="lead">От причины к обоснованному решению: диаграмма причин, цепочка "5 почему",
+    декомпозиция норматива, устойчивость, риски, бланк внедрения и приемка.</p>
+</div>
+
+<nav class="podnav">
+  <a href="#ishikawa">Причины</a>
+  <a href="#pochemu">5 почему</a>
+  <a href="#dekompoziciya">Откуда 8 минут</a>
+  <a href="#ustoychivost">Устойчивость</a>
+  <a href="#riski">Риски</a>
+  <a href="#vosem">Бланк 8D</a>
+  <a href="#priemka">Приемка</a>
+  <a href="#rashozhdeniya">Расхождения</a>
+</nav>
+
+{% set ветви = [
+  ['Люди',        '#FFDB3D', '#0C0D10'],
+  ['Оборудование','#FF9500', '#0C0D10'],
+  ['Материалы',   '#2F80ED', '#FFFFFF'],
+  ['Методы',      '#FC4242', '#FFFFFF'],
+  ['Измерения',   '#7A8494', '#0C0D10'],
+  ['Среда',       '#C2554F', '#FFFFFF']
+] %}
+
+<section class="panel" id="ishikawa">
+  <div class="panel-head"><h2>Диаграмма Исикавы</h2>
+    <span class="hint">шесть категорий, восемнадцать причин</span></div>
+  <div class="scroll-x">
+  <svg viewBox="0 0 1180 560" class="ishikawa" role="img" aria-label="Диаграмма причин">
+    <rect width="1180" height="560" fill="#0C0D10" rx="12"/>
+    <line x1="40" y1="280" x2="900" y2="280" stroke="#FFDB3D" stroke-width="3"/>
+    <path d="M884 270 L900 280 L884 290" fill="#FFDB3D"/>
+    {% for название, цвет, текст in ветви %}
+      {% set верх = loop.index0 < 3 %}
+      {% set x = 40 + (loop.index0 % 3)* 290 %}
+      {% set y = 20 if верх else 420 %}
+      <line x1="{{ x + 125 }}" y1="{{ 140 if верх else 420 }}"
+            x2="{{ x + 185 }}" y2="280" stroke="{{ цвет }}" stroke-width="2.5"/>
+      <circle cx="{{ x + 185 }}" cy="280" r="5" fill="{{ цвет }}"/>
+      <rect x="{{ x }}" y="{{ y }}" width="250" height="120" rx="9"
+            fill="#16181D" stroke="{{ цвет }}" stroke-width="1.5"/>
+      <rect x="{{ x }}" y="{{ y }}" width="250" height="26" rx="9" fill="{{ цвет }}"/>
+      <rect x="{{ x }}" y="{{ y + 14 }}" width="250" height="12" fill="{{ цвет }}"/>
+      <text x="{{ x + 125 }}" y="{{ y + 18 }}" font-size="11.5" font-weight="800"
+            text-ancrot="middle" fill="{{ текст }}" letter-spacing="0.8">{{ название|upper }}</text>
+      {% for п in а.ИСИКАВА[название] %}
+        <circle cx="{{ x + 15 }}" cy="{{ y + 44 + loop.index0 * 24 }}" r="2.5" fill="{{ цвет }}"
+        <text x="{{ x + 26 }}" y="{{ y + 48 + loop.index0 *24 }}" font-size="10.5"
+              fill="#D6DAE0">{{ п }}</text>
+      {% endfor %}
+    {% endfor %}
+    <rect x="930" y="210" width="230" height="140" rx="12" fill="#FFDB3D" stroke="#0C0D10" stroke-width="2"/>
+    <rect x="930" y="210" width="7" height="140" rx="3" fill="#FC4242"/>
+    <text x="1045" y="240" font-size="10.5" font-weight="800" text-anchor="middle"
+          fill="#8A1F1F" letter-spacing="1">СЛЕДСТВИЕ</text>
+    <text x="1045" y="272" font-size="15" font-weight="800" text-anchor="middle" fill="#0C0D10">План не выполнен</text>
+    <text x="1045" y="300" font-size="12.5" text-anchor="middle" fill="#0C0D10">наладка 20 мин</text>
+    <text x="1045" y="324" font-size="12.5" text-anchor="middle" fill="#0C0D10">потеря 2,5 шт/ч</text>
+  </svg>
+  </div>
+  <p class="note">Категории окрашены той же палитрой, что и состояния ресурсов на карте потока:
+    .people — жёлтый, оборудование — янтарь, материалы — лазурь, методы — киноварь,
+     измерения — сталь, среда — бордо.</p>
+</section>
+
+<section class="panel" id="pochemu">
+  <div class="panel-head"><h2>Цепочка "5 почему"</h2>
+    <span class="hint">выведена из причин Исикавы</span></div>
+  <div class="chaibn">
+    {% for ш in а.ПОЧЕМУ %}
+      {% if not loop.first %}<div class="chain-arrow">↓</div>{% endif %}
+      <div class="chain-step">
+        <span class="chain-n">{{ loop.index }}</span>
+        <p>{{ ш }}</p>
+      </div>
+    {% endfor %}
+  </div>
+  <div class="root"><label>Коренная причина</label><p>{{ а.КОРЕНЬ }}</p></div>
+  <div class="root ok"><label>Контрмера</label><p>{{ а.КОНТРМЕРА }}</p></div>
+  <p class="note">Проверка цепочки: убираем корень — норматив становится 8 минут, выпуск 12,5 шт/ч,
+     смена 100 штук, план выполнен. Логика замкнута.</p>
+</section>
+
+<section class="panel" id="dekompoziciya">
+  <div class="panel-head"><h2>Откуда 8 минут вместо 20</h2>
+    <span class="hint">норматив разложен по элементам, а не назначен</span></div>
+  <div class="strip">
+    <div class="strip-item"><span>Было</span><b>{{ "%.0f"|format(и.было) }}</b><small>мин</small></div>
+    <div class="strip-item accent"><span>Станет</span><b>{{ "%.0f"|format(и.стало) }}</b><small>мин</small></div>
+    <div class="strip-item"><span>Вынесено во внешнее время</span><b>{{ "%.0f"|format(и.внешнее) }}</b><small>мин</small></div>
+    <div class="strip-item"><span>Вложение</span><b>{{ "{:,.0f}".format(и.деньги).replace(",", " ") }}</b><small>₽</small></div>
+  </div>
+  <div class="scroll-x">
+  <table>
+    <tr><th>Элемент наладки</th><th>Сейчас</th><th>Что делаем</th><th>Станет</th>
+        <th>Что покупаем</th><th>Цена, Руб</th><th>Что может не получиться</th></tr>
+    {% for э in а.ДЕКОМПОЗИЦИЯ %}
+      <tr class="{{ 'locked' if э.нельзя else '' }}">
+        <td>{{ э.элемент }}{% if э.внешнее %} <span class="mini-tag">внешнее время</span>{% endif %}</td>
+        <td>{{ "%.1f"|format(э.сейчас) }}</td>
+        <td class="soft">{{ э.действие }}</td>
+        <td><b>{{ "%.1f"|format(э.станет) }}</b></td>
+        <td class="soft">{{ э.покупка }}</td>
+        <td>{{ "{:,.0f}".format(э.стоимость).replace(",", " ") }}</td>
+        <td class="soft">{{ э.риск }}</td>
+      </tr>
+    {% endfor %}
+    <tr class="sum">
+      <td><b>Итого</b></td><td><b>{{ "%.0f"|format(и.было) }}</b></td><td></td>
+      <td><b>{{ "%.0f"|format(и.стало) }}</b></td><td></td>
+      <td><b>{{ "{:,.0f}".format(и.деньги).replace(",", " ") }}</b></td>
+      <td class="soft">Сумма равна инвестиции сценария S1</td>
+    </tr>
+  </table>
+  </div>
+  <p class="note">Элемент «первая деталь и промер» обнулить нельзя — это защита от брака,
+     поэтому норматив 8 минут, а не 5. Три минуты поиска оснастки не исчезли:
+     тележку собирают, пока станок ещё работает.</p>
+</section>
+
+<section class="panel" id="ustoychivost">
+  <div class="panel-head"><h2>Что если норматив не достигнут</h2>
+    <span class="hint">решение остаётся выгодным до 17 минут</span></div>
+  <div class="scroll-x">
+  <table>
+    <tr><th>Наладка</th><th>Выпуск, шт/ч</th><th>Эффект, Руб/мес</th><th>Окупаемость</th><th>Что это значит</th></tr>
+    {% for у in а.УСТОЙЧИВОСТЬ %}
+      <tr class="{{ 'sum' if у.наладка == 8 else ('dead' if у.наладка == 20 else '') }}">
+        <td><b>{{ у.наладка }} мин</b> <span class="mini-tag">{{ у.подпись }}</span></td>
+        <td>{{ "%.2f"|format(у.выпуск) }}</td>
+        <td>{{ "{:,.0f}".format(у.эффект).replace(",", " ") }}</td>
+        <td>{{ "%.2f мес"|format(у.окупаемость) if у.окупаемость is not none else "не окупается" }}</td>
+        <td class="soft">{{ у.вывод }}</td>
+      </tr>
+    {% endfor %}
+  </table>
+  </div>
+  <p class="note">Норматив можно провалить до 17 минут — окупаемость останется до трёх месяцев.
+     А если спрос не заберёт прирост, не окупится и при идеальных 8 минутах:
+     подтверждение плана сбыта стоит до закупки.</p>
+</section>
+
+<section class="panel" id="riski">
+  <div class="panel-head"><h2>Реестр рисков и контрмер</h2>
+    <span class="hint">{{ а.РИСКИ|length }} рисков, у каждого ответственный</span></div>
+  <div class="risks">
+    {% for р in а.РИСКИ %}
+      <article class="risk {{ 'high' if р.вероятность == 'высокая' else '' }}">
+        <header><b>{{ р.риск }}</b><span class="prob">{{ р.вероятность }}</span></header>
+        <dl>
+          <dt>Влияние</dt><dd>{{ р.влияние }}</dd>
+          <dt>Контрмера</dt><dd>{{ р.контрмера }}</dd>
+          <dt>Признак</dt><dd>{{ р.признак }}</dd>
+        </dl>
+        <footer>{{ р.ответственный }}</footer>
+      </article>
+    {% endfor %}
+  </div>
+</section>
+
+<section class="panel" id="vosem">
+  <div class="panel-head"><h2>Бланк 8D</h2>
+    <span class="hint">восемь шагов решения проблемы</span></div>
+  <div class="eight">
+    {% for д in а.ВОСЕМЬ %}
+      <article class="dstep {{ д.состояние|replace(' ', '-') }}">
+        <header><span class="dcode">{{ д.код }}</span><b>{{ д.название }}</b></header>
+        <p>{{ д.текст }}</p>
+        <span class="dstate">{{ д.состояние }}</span>
+      </article>
+    {% endfor %}
+  </div>
+</section>
+
+<section class="panel" id="priemka">
+  <div class="panel-head"><h2>Приёмка с числовыми отклонениями</h2>
+    <span class="hint">проверено {{ и.всего }}, расхождений {{ и.провалов }}</span></div>
+  <div class="scroll-x">
+  <table>
+    <tr><th>Проверка</th><th>Ожидание</th><th>Факт</th><th>Отклонение</th><th>Допуск</th><th>Итог</th></tr>
+    {% for п in и.приёмка %}
+      <tr>
+        <td>{{ п.проверка }}</td>
+        <td>{{ ("%." ~ п.знаки ~ "f")|format(п.ожидание) }} {{ п.ед }}</td>
+        <td>{{ ("%." ~ п.знаки ~ "f")|format(п.факт) }}</td>
+        <td class="{{ 'lushe' if п.сошлось else 'huzhe' }}">{{ ("%+." ~ п.знаки ~ "f")|format(п.отклонение) }}</td>
+        <td>{{ "±" ~ п.допуск if п.допуск is not none else "не больше" }}</td>
+        <td><span class="verdict {{ 'ok' if п.сошлось else 'bad' }}">{{ "сошлось" if п.сошлось else "расхождение" }}</span></td>
+      </tr>
+    {% endfor %}
+  </table>
+  </div>
+  <p class="note">Отклонение — факт минус ожидание. Для времени прогона критерий односторонний:
+     не больше двух секунд. Замер: 0,327 с на 10 000 деталей. На компьютере защиты повторить.</p>
+</section>
+
+<section class="panel" id="rashozhdeniya">
+  <div class="panel-head"><h2>Расхождения в документах</h2>
+    <span class="hint">что снять до защиты и кто отвечает</span></div>
+  <div class="scroll-x">
+  <table>
+    <tr><th>Где</th><th>Что не так</th><th>Кто исправляет</th><th>Статус</th></tr>
+    {% for р in а.РАСХОЖДЕНИЯ %}
+      <tr><td>{{ р.где }}</td><td class="soft">{{ р.что }}</td>
+          <td><b>{{ р.кто }}</b></td><td class="soft">{{ р.статус }}</td></tr>
+    {% endfor %}
+  </table>
+  </div>
+</section>
+
+{% endblock %}

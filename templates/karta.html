@@ -1,51 +1,140 @@
 {% extends "base.html" %}
 {% block zagolovok %}Карта потока{% endblock %}
 {% block soderzhimoe %}
-<h1>Карта потока</h1>
-<p>{{ данные.процесс.name }} · сценарий {{ состояние.сценарий }} ·
-   партия {{ данные.процесс.parameters.batch_size }} шт</p>
 
-<svg viewBox="0 0 1100 220" class="karta">
-  <rect width="1100" height="220" fill="#0C0D10" rx="10"/>
-  {% for s in данные.процесс.stages %}
-    {% set x = 20 + loop.index0 * 215 %}
-    {% set флаг = namespace(узкий=false) %}
-    {% for r in s.resource_ids %}
-      {% if r in данные.д.узкие %}{% set флаг.узкий = true %}{% endif %}
+{% set процесс = данные.процесс %}
+{% set д = данные.д %}
+
+<div class="page-head">
+  <h1>Карта потока</h1>
+  <p class="lead">
+    {{ процесс.name }} ( сценарий <b>{{ данные.сценарий.code }}</b>) ·
+    партия <b>{{ процесс.parameters.batch_size }}</b> шт ·
+    режим <b>{{ состояние.режим }}</b>
+  </p>
+</div>
+
+<div class="strip">
+  <div class="strip-item"><span>Выпуск</span><b>{{ "%.2f"|format(д.выпуск) }}</b><small>шт/ч</small></div>
+  <div class="strip-item"><span>Такт</span><b>{{ "%.2f"|format(д.выпуск and 60 / д.выпуск or 0) }}</b><small>мин</small></div>
+  <div class="strip-item"><span>Запасы</span><b>{{ "%.2f"|format(д.запасы) }}</b><small>шт</small></div>
+  <div class="strip-item"><span>Цикл партии</span><b>{{ "%.1f"|format(д.цикл) if д.цикл is not none else "-" }}</b><small>мин</small></div>
+  <div class="strip-item accent"><span>Ограничение</span><b class="tight">{{ д.узкие|join(", ") if д.узкие else "остановлен" }}</b></div>
+</div>
+
+<div class="panel">
+  <div class="panel-head"><h2>Технологический маршрут</h2><span class="hint">желтым отмечен ограничивающий ресурс</span></div>
+  <div class="scroll-x">
+  <svg viewBox="0 0 1100 210" class="karta" role="img" aria-label="Маршрут этапов">
+    <defs>
+      <pattern id="hazard" width="12" height="12" patternUnits="userSpcaeOnUse" patternTransform="rotate(-45)">
+        <rect width="12" height="12" fill="#FFDB3D"/><rect width="6" height="12" fill="#0C0D10"/>
+      </pattern>
+      <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+        <path d="M0 0L10 5L0 10z" fill="#FFDB3D"/>
+      </marker>
+    </defs>
+    <rect width="1100" height="210" fill="#0C0D10" rx="12"/>
+    <line x1="20" y1="100" x2="1080" y2="100" stroke="#1C2026" stroke-width="10" stroke-linecap="round"/>
+
+    {% for s in процесс.stages %}
+      {% set x = 20 + loop.index0 * 215 %}
+      {% set ф = namespace(узкий=false) %}
+      {% for r in s.resource_ids %}
+        {% if r in д.узкие %}{% set ф.узкий = true %}{% endif %}
+      {% endfor %}
+
+      {% if not loop.last %}
+        <line x1="{{ x + 197 }}" y1="100" x2="{{ x + 213 }}" y2="100" stroke="#FFDB3D" stroke-width="2" marker-end="url(#arrow)"/>
+      {% endif %}
+
+      <rect x="{{ x }}" y="34" width="195" height="132" rx="10"
+            fill="{{ '#FFDB3D' if ф.узкий else '#1C2026' }}"
+            stroke="{{ '#0C0D10' if ф.узкий else '#29303B' }}" stroke-width="2"/>
+      {% if ф.узкий %}<rect x="{{ x + 2 }}" y="156" width="191" height="8" rx="3" fill="url(#hazard)"/>{% endif %}
+
+      <text x="{{ x + 14 }}" y="58" font-size="12" font-family="ui-monospace, monospace" font-weight="700"
+            fill="{{ '#736218' if ф.узкий else '#FFDB3D' }}">{{ s.id }}</text>
+      <text x="{{ x + 181 }}" y="58" font-size="9" text-anchor="end" font-weight="700"
+            fill="{{ '#736218' if ф.узкий else '#7E858F' }}">{{ s.stage_type }}</text>
+      <text x="{{ x + 14 }}" y="84" font-size="13.5" font-weight="700"
+            fill="{{ '#0C0D10' if ф.узкий else '#FFFFFF' }}">{{ s.name }}</text>
+      <text x="{{ x + 14 }}" y="110" font-size="13" font-family="ui-monospace, monospace"
+            fill="{{ '#736218' if ф.узкий else '#A9BAD6' }}">
+        {{ процесс.parameters[s.duration_min_param] }} мин/{{ 'партию' if s.time_basis == 'per_batch' else 'шт'}}
+      </text>
+      <text x="{{ x + 14 }}" y="132" font-size="10.5"
+            fill="{{ '#736218' if ф.узкий else '#7E858F' }}">{{ s.resource_ids|join(" + ") }}</text>
+      {% if ф.узкий %}
+        <text x="{{ x + 14 }}" y="150" font-size="9.5" font-qeight="800" fill="#0C0D10" letter-spacing="0.6">ОГРАНИЧЕНИЕ</text>
+      {% endif %}
     {% endfor %}
-    <rect x="{{ x }}" y="40" width="195" height="120" rx="8"
-          fill="{{ '#FFDE59' if флаг.узкий else '#1A1D23' }}"
-          stroke="{{ '#0C0D10' if флаг.узкий else '#343A44' }}" stroke-width="2"/>
-    <text x="{{ x + 12 }}" y="64" font-size="12" font-family="monospace"
-          fill="{{ '#4D4525' if флаг.узкий else '#FFDE59'}}">{{ s.id }}</text>
-    <text x="{{ x + 12 }}" y="88" font-size="13" font-weight="700"
-          fill="{{ '#0C0D10' if флаг.узкий else '#FFFFFF' }}">{{ s.name }}</text>
-    <text x="{{ x + 12 }}" y="112" font-size="12"
-          fill="{{ '#4D4525' if флаг.узкий else '#9AA0AA' }}">
-      {{ e.duration.min }} мин/{{ e.time_basis }}</text>
-    <text x="{{ x + 12 }}" y="136" font-size="13" font-weight="700"
-          fill="{{ '#0C0D10' if флаг.узкий else '#FFFFFF' }}">
-      {{ данные.процесс.parameters[s.duration_min_param] }}
-      мин/{{ 'партию' if s.time_basis == 'per_batch' else 'шт' }}</text>
-    {% if флаг.узкий %}
-      <text x="{{ x + 12 }}" y="136" font-size="10" font-weight="800" fill="#0C0D10">ОГРАНИЧЕНИЕ</text>
-    {% endif %}
-  {% endfor %}
-</svg>
+  </svg>
+  </div>
+</div>
 
-<h2>Загрузка ресурсов</h2>
-<table>
-  <tr><th>Ресурс</th><th>Загрузка</th><th>Признак</th></tr>
-  {% for r in данные.процесс.resources %}
-    {% set ст = данные.д.ресурсы.get(r.id) %}
-    {% set з = ст.load_pct if ст and ст.load_pct is not none else 0 %}
-    <tr>
-      <td>{{ r.name }}</td>
-      <td>{{ "%.1f"|format(з) }}%</td>
-      <td>{% if з >= 99.9 %}перегрузка - ограничение
+<div class="panel">
+  <div class="panel-head"><h2>Загрузка ресурсов</h2><span class="hint">перегрузка · простой · норма</span></div>
+  <div class="loads">
+    {% for r in процесс.resources %}
+      {% set ст = д.ресурсы.get(r.id) %}
+      {% set з = ст.load_pct if ст and ст.load_pct is not none else 0 %}
+      <div class="load {{ 'over' if з >= 99.9 else ('idle' if з < 60 else 'norm') }}">
+        <div class="load-top">
+          <span class="load-name">{{ r.name }}</span>
+          <span class="load-val">{{ "%.1f"|format(з) }}%</span>
+        </div>
+        <div class="load-bar"><i style="width: {{ [з, 100]|min }}%"></i></div>
+        <div class="load-tag">
+          {% if з >= 99.9 %}перегрузка – ограничивает выпуск
           {% elif з < 60 %}простой {{ "%.1f"|format(100 - з) }}%
-          {% else %}норма{% endif %}</td>
-    </tr>
+          {% else %}норма{% endif %}
+        </div>
+      </div>
+    {% endfor %}
+  </div>
+</div>
+
+{% if состояние.режим == 'прогон' and д.диаграмма %}
+  {% set t = namespace(t0=none, t1=none) %}
+  {% for s in д.диаграмма %}
+    {% if t.t0 is none or s.start_min < t.t0 %}{% set t.t0 = s.start_min %}{% endif %}
+    {% if t.t1 is none or s.end_min > t.t1 %}{% set t.t1 = s.end_min %}{% endif %}
   {% endfor %}
-</table>
+  {% set span = (t.t1 - t.t0) if t.t1 is not none and t.t1 > t.t0 else 1 %}
+
+  <div class="panel">
+    <div class="panel-head">
+      <h2>Занятость ресурсов по времени</h2>
+      <span class="hint">окно измерения {{ "%.0f"|format(t.t0) }}–{{ "%.0f"|format(t.t1) }} мин</span>
+    </div>
+    <div class="scroll-x">
+    <svg viewBox="0 0 1100 {{ процесс.resources|length * 34 + 54 }}" class="gantt" role="img" aria-label="Диаграмма занятости">
+      <rect width="1100" height="{{ процесс.resources|length * 34 + 54 }}" fill="#0C0D10" rx="12"/>
+      {% for r in процесс.resources %}
+        {% set y = 20 + loop.index0 * 34 %}
+        <text x="16" y="{{ y + 15}}" font-size="11.5" fill="#A9BAD6" font-weight="600">{{ r.name }}</text>
+        <rect x="200" y="{{ y }}" width="880" height="22" rx="4" fill="#1C2026"/>
+        {% for s in д.диаграмма %}
+          {% if s.resource_id == r.id %}
+            {% set sx = 200 + (s.start_min - t.t0) / span * 880 %}
+            {% set sw = (s.end_min - s.start_min) / span * 880 %}
+            <rect x="{{ "%.2f"|format(sx) }}" y="{{ y }}" width="{{ "%.2f"|format([sw, 0.6]|max) }}" height="22"
+                  fill="{{ {'working':'#FFDB3D','setup':'#FF9500','blocked':'#FC4242','starved':'#3A4048','waiting':'#2F80ED','down':'#8A1F1F'}.get(s.state, '#1C2026') }}">
+              <title>{{ s.state }} · {{ "%.1f"|format(s.start_min) }}-{{ "%.1f"|format(s.end_min) }} мин</title>
+            </rect>
+          {% endif %}
+        {% endfor %}
+      {% endfor %}
+      {% set ly = процесс.resources|length * 34 + 30 %}
+      {% for l in [['#FFDB3D','обработка'],['#FF9500','наладка'],['#FC4242','блокировка'],['#3A4048','голодание'],['#2F80ED','ожидание'],['#8A1F1F','отказ']] %}
+        <rect x="{{ 200 + loop.index0 *148 }}" y="{{ ly - 9 }}" width="11" height="11" rx="2" fill="{{ l[0] }}"/>
+        <text x="{{ 216 + loop.index0 * 148 }}" y="{{ ly }}" font-size="10.5" fill="#9AA0AA">{{ l[1] }}</text>
+      {% endfor %}
+    </svg>
+    </div>
+    <p class="note">Красные полосы – станок сделал деталь, но выгрузить некуда. Серые – ресурс готов, но деталей нет. Это то, чего не показывает расчёт по формуле.</p>
+  </div>
+{% endif %}
+
 {% endblock %}
