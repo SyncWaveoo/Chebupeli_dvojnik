@@ -1,11 +1,37 @@
-from flask import Flask, render_template, request, redirect, url_for
+from flask import Flask, render_template, request, redirect, url_for, session, jsonify
 import db, bridge, calc, config
 import analiz
+import auth, podbor
 
 app = Flask(__name__)
+app.secret_key = config.SECRET_KEY
 db.init_db()
+db.пользователи_по_умолчанию()
 
 СОСТОЯНИЕ = {"сценарий": "S0", "режим": "оценка"}
+
+@app.context_processor
+def obshie():
+    return {"список": db.query("SELECT code, name FROM scenario ORDER BY id"),
+            "роль": auth.роль(), "логин": session.get("логин"),
+            "можно": auth.можно}
+
+@app.route("/vhod", methods=["GET", "POST"])
+def vhod():
+    ошибка = None
+    if request.method == "POST":
+        if request.form.get("действ") == "регистрация":
+            ошибка = auth.зарегистрировать(request.form["логин"], request.form["пароль"])
+        elif not auth.входит(request.form["логин"], request.form["пароль"]):
+            ошибка = "Неверный логин или пароль"
+        if not ошибка:
+            return redirect(request.form.get("nazad") or url_for("centr"))
+    return render_template("vhod.html", ошибка=ошибка, состояние=СОСТОЯНИЕ)
+
+@app.route("/vyhod", methods=["POST"])
+def vyhod():
+    session.clear()
+    return redirect(url_for("centr"))
 
 def посчитать(code):
     процесс = bridge.собрать_процесс()
@@ -34,12 +60,12 @@ def посчитать(code):
         "себестоимость":  м["cost_rub_pc"],
         "маржа":          м["margin_rub_pc"],
         "эффект":         м["effect_rub_month"],
-        "окупаемость":    м["payback_month"],
-        "рентабельность": м["roi_pct"],
-        "брак":           м["rejected_pieces"],
-        "доработано":     м["reworked_pieces"],
-        "метод":          м["method"],
-        "узкие":          м["bottleneck_resource_ids"],
+        "окупаемость":    м.get("payback_month"),
+        "рентабельность": м.get("roi_pct"),
+        "брак":           м.get("rejected_pieces", 0),
+        "доработано":     м.get("reworked_pieces", 0),
+        "метод":          м.get("method", СОСТОЯНИЕ["режим"]),
+        "узкие":          м.get("bottleneck_resource_ids", []),
         "ресурсы":        м["resources"],
         "журнал": журнал, "диаграмма": диаграмма,
     }
@@ -51,8 +77,10 @@ def index():
 
 @app.route("/centr")
 def centr():
-    return render_template("centr.html", д=посчитать(СОСТОЯНИЕ["сценарий"])["д"],
-                           состояние=СОСТОЯНИЕ)
+    набор = посчитать(СОСТОЯНИЕ["сценарий"])
+    меры = podbor.предложить(набор["процесс"], набор["сценарий"]) if auth.можно("меры") else []
+    return render_template("centr.html", д=набор["д"], данные=набор,
+                           состояние=СОСТОЯНИЕ, меры=меры)
 
 @app.route("/karta")
 def karta():
@@ -77,11 +105,13 @@ def sravnenie():
     return render_template("sravnenie.html", stroki=stroki, состояние=СОСТОЯНИЕ)
 
 @app.route("/perehod", methods=["POST"])
+@auth.требует("сценарии")
 def perehod():
     СОСТОЯНИЕ["сценарий"] = "S1" if СОСТОЯНИЕ["сценарий"] == "S0" else "S0"
     return redirect(request.form.get("nazad") or url_for("centr"))
 
 @app.route("/rezhim", methods=["POST"])
+@auth.требует("прогон")
 def rezhim():
     СОСТОЯНИЕ["режим"] = "прогон" if СОСТОЯНИЕ["режим"] == "оценка" else "оценка"
     return redirect(request.form.get("nazad") or url_for("centr"))
@@ -116,6 +146,7 @@ def obshie():
     return {"список": db.query("SELECT code, name FROM scenario ORDER BY id")}
 
 @app.route("/vybor", methods=["POST"])
+@auth.требует("сценарии")
 def vybor():
     код = request.form.get("scenariy")
     if db.query("SELECT id FROM scenario WHERE code = ?", (код,)):
@@ -123,9 +154,47 @@ def vybor():
     return redirect(request.form.get("nazad") or url_for("centr"))
 
 @app.route("/dorabotka", methods=["POST"])
+@auth.требует("прогон")
 def dorabotka():
     СОСТОЯНИЕ["доработка"] = not СОСТОЯНИЕ.get("доработка")
     return redirect(request.form.get("nazad") or url_for("centr"))
+
+@app.route("/primenit", methods=["POST"])
+@auth.требует("сценарии")
+def primenit():
+    ключ = request.form["klyuch"]; зн = float(request.form["znachenie"])
+    код = "М%d" % (len(db.query("SELECT id FROM scenario")) + 1)
+    db.execute("INSERT INTO scenario (process_id, code, name, status, investment_rub, description) "
+               "VALUES (1, ?, ?, 'рассчитан', 0, 'Мера из подбора')", (код, ключ))
+    sid = db.query("SELECT id FROM scenario WHERE code = ?", (код,))[0]["id"]
+    if ключ.startswith("норматив_"):
+        st = db.query("SELECT id FROM stage WHERE code = ?", (ключ[9:],))[0]["id"]
+        db.execute("INSERT INTO scenario_param (scenario_id, stage_id, param_key, value_num, unit) "
+                   "VALUES (?, ?, 'норматив', ?, 'мин')", (sid, st, зн))
+    elif ключ.startswith("количество_"):
+        rs = db.query("SELECT id FROM resource WHERE code = ?", (ключ[11:],))[0]["id"]
+        db.execute("INSERT INTO scenario_param (scenario_id, resource_id, param_key, value_num, unit) "
+                   "VALUES (?, ?, 'количество', ?, 'ед.')", (sid, rs, int(зн)))
+    else:
+        db.execute("INSERT INTO scenario_param (scenario_id, param_key, value_num, unit) "
+                   "VALUES (?, 'размер_партии', ?, 'шт')", (sid, int(зн)))
+    СОСТОЯНИЕ["сценарий"] = код
+    return redirect(request.form.get("nazad") or url_for("centr"))
+
+@app.route("/api/sostoyanie")
+def api_sostoyanie():
+    набор = посчитать(СОСТОЯНИЕ["сценарий"])
+    п, д = набор["процесс"], набор["д"]
+    кол = {r["id"]: r.get("quantity_param") for r in п["resources"]}
+    парам = п["parameters"]
+    def количество(код):
+        ключ = кол.get(код)
+        return int(парам.get(ключ, 1)) if ключ else 1
+    станки = количество("СТ") if "СТ" in кол else количество("ВР")
+    операторы = количество("ОП") if "ОП" in кол else количество("СБ")
+    return jsonify(станки=станки, операторы=операторы,
+                   узкие=д["узкие"], выпуск=д["выпуск"],
+                   режим=СОСТОЯНИЕ["режим"], сценарий=СОСТОЯНИЕ["сценарий"])
 
 if __name__ == "__main__":
     app.run(debug=True)

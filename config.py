@@ -1,3 +1,6 @@
+import os
+from pathlib import Path
+
 #Настройки прототипа. Место для значений по умолчанию
 DB_PATH = "twin.db" #файл базы данных
 SCHEMA_PATH = "schema.sql" #описание таблиц
@@ -12,3 +15,12 @@ TOL_TIME = 0.10 # допуск сверки времени, в мин
 TOL_COST = 0.50 # допуск сверки себестоимости, в рублях
  
 ROI_HORIZON_MONTHS = 36 #горизонт расчёта рентабельности
+
+# Ключ подписи сессии: создаётся один раз и сохраняется в файл.
+# Без этого при каждом перезапуске пользователя выкидывало бы из входа.
+_KEY_FILE = Path(__file__).parent / ".secret"
+if _KEY_FILE.exists():
+    SECRET_KEY = _KEY_FILE.read_bytes()
+else:
+    SECRET_KEY = os.urandom(24)
+    _KEY_FILE.write_bytes(SECRET_KEY)

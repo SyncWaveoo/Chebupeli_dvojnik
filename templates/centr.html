@@ -1,33 +1,121 @@
 {% extends "base.html" %}
 {% block zagolovok %}Информационный центр{% endblock %}
 {% block soderzhimoe %}
-<h1>Информационный центр</h1>
-<p>Сценарий {{ состояние.сценарий }} · режим {{ состояние.режим }}
-   {% if состояние.режим == 'прогон' %}· брак {{ д.брак }} шт{% endif %}</p>
-<div class="pokazateli">
-  <div class="pok"><label>Выпуск</label><b>{{ "%.2f"|format(д.выпуск) }}</b><small>шт/ч</small></div>
-  <div class="pok"><label>Время протекания</label><b>{{ "%.1f"|format(д.впп) if д.впп is not none else "-" }}</b><small>мин</small></div>
-  <div class="pok"><label>Запасы</label><b>{{ "%.2f"|format(д.запасы) }}</b><small>шт</small></div>
-  <div class="pok"><label>План смены</label><b>{{ "%.0f"|format(д.план) if д.план is not none else "-" }}</b><small>шт</small></div>
-  <div class="pok"><label>Факт смены</label><b>{{ "%.0f"|format(д.факт) }}</b><small>шт</small></div>
-  <div class="pok"><label>Отклонение</label><b>{{ "%+.0f"|format(д.отклонение) if д.отклонение is not none else "-" }}</b><small>шт</small></div>
-  <div class="pok"><label>Окупаемость</label>
-    <b>{{ "%.2f"|format(д.окупаемость) if д.окупаемость is not none else "—" }}</b><small>мес</small></div>
-  <div class="pok"><label>Рентабельность за 36 мес</label>
-    <b>{{ "%.0f"|format(д.рентабельность) if д.рентабельность is not none else "—" }}</b><small>%</small></div>
-  <div class="pok"><label>Доработано деталей</label>
-    <b>{{ д.доработано }}</b><small>шт</small></div>
-  <div class="pok"><label>Окончательный брак</label>
-    <b>{{ д.брак }}</b><small>шт</small></div>
-</div>
-<p class="lead">Способ расчёта: <b>{{ д.метод }}</b>. Время протекания и запасы
-   измеряются по-разному в оценке и в прогоне — это разные определения, не расхождение.</p>
-<h2>Экономика</h2>
-<p>Себестоимость {{ "%.2f"|format(д.себестоимость) if д.себестоимость is not none else "-" }} Руб/шт ·
-   маржа {{ "%.2f"|format(д.маржа) if д.маржа is not none else "-" }} Руб/шт ·
-   цикл партии {{ "%.1f"|format(д.цикл) if д.цикл is not none else "-" }} мин ·
-   эффект {{ "%.0f"|format(д.эффект) if д.эффект is not none else "-" }} Руб/мес</p>
+{% set вып = д.факт or 0 %}
+{% set пл = д.план or 0 %}
+{% set доля = (вып / пл) if пл else 0 %}
+{% set обрез = [доля, 1]|min %}
+{% set длина = 2 * 3.14159 * 62 %}
 
-<h2>Ограничение</h2>
-<p>Узкое место: <b>{{ д.узкие|join(", ") if д.узкие else "участок остановлен" }}</b></p>
+<div class="page-head">
+  <h1>Информационный центр</h1>
+  <p class="lead">{{ данные.процесс.name }} · сценарий <b>{{ состояние.сценарий }}</b> ·
+     способ расчёта <b>{{ д.метод }}</b></p>
+</div>
+
+<div class="центр-сетка">
+  <div class="panel">
+    <div class="panel-head"><h2>Выполнение плана смены</h2>
+      <span class="hint">факт против плана</span></div>
+    <div class="кольцо-блок">
+      <svg class="кольцо" viewBox="0 0 150 150">
+        <circle cx="75" cy="75" r="62" fill="none" stroke="#E7E2D5" stroke-width="13"/>
+        <circle cx="75" cy="75" r="62" fill="none"
+                stroke="{{ '#12A150' if доля >= 1 else '#FF9500' }}" stroke-width="13"
+                stroke-linecap="round" transform="rotate(-90 75 75)"
+                stroke-dasharray="{{ длина }}"
+                stroke-dashoffset="{{ длина * (1 - обрез) }}"/>
+        <text x="75" y="70" text-anchor="middle" font-size="27" font-weight="800"
+              font-family="JetBrains Mono" fill="#1A1C20">{{ "%.0f"|format(доля * 100) }}%</text>
+        <text x="75" y="92" text-anchor="middle" font-size="10.5" fill="#6B7280">плана</text>
+      </svg>
+      <div class="кольцо-текст">
+        <label>Факт за смену</label>
+        <b>{{ "%.0f"|format(вып) }} <small>из {{ "%.0f"|format(пл) }} шт</small></b>
+        <p class="note">Отклонение
+          <b class="{{ 'lushe' if (д.отклонение or 0) >= 0 else 'huzhe' }}">
+            {{ "%+.0f"|format(д.отклонение) if д.отклонение is not none else "—" }} шт</b>.
+          {% if доля >= 1 %}План выполняется.{% else %}План не выполняется — смотри ограничение ниже.{% endif %}
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-head"><h2>Ограничение потока</h2>
+      <span class="hint">кто держит выпуск</span></div>
+    <div class="светофор">
+      {% for r in данные.процесс.resources %}
+        {% set ст = д.ресурсы.get(r.id) %}
+        {% set з = ст.load_pct if ст and ст.load_pct is not none else 0 %}
+        <div class="светофор-строка {{ 'вкл' if r.id in д.узкие else '' }}">
+          <span class="лампа"></span>
+          <span style="flex:1">{{ r.name }}</span>
+          <span class="чис">{{ "%.1f"|format(з) }}%</span>
+        </div>
+        <div class="полоса"><i style="width:{{ [з,100]|min }}%"></i></div>
+      {% endfor %}
+    </div>
+    <p class="note">Жёлтым — ограничивающий ресурс. Остальные ждут его, а не работают в полную силу.</p>
+  </div>
+</div>
+
+<div class="pokazateli">
+  <div class="pok глав"><label>Выпуск</label><b>{{ "%.2f"|format(д.выпуск) }}</b><small>шт/ч</small></div>
+  <div class="pok"><label>Время протекания</label><b>{{ "%.1f"|format(д.впп) if д.впп is not none else "—" }}</b><small>мин</small></div>
+  <div class="pok"><label>Запасы в потоке</label><b>{{ "%.2f"|format(д.запасы) }}</b><small>шт</small></div>
+  <div class="pok"><label>Цикл партии</label><b>{{ "%.1f"|format(д.цикл) if д.цикл is not none else "—" }}</b><small>мин</small></div>
+  <div class="pok"><label>Себестоимость</label><b>{{ "%.0f"|format(д.себестоимость) if д.себестоимость is not none else "—" }}</b><small>₽/шт</small></div>
+  <div class="pok"><label>Эффект за месяц</label><b>{{ "%.0f"|format(д.эффект) if д.эффект is not none else "—" }}</b><small>₽</small></div>
+  <div class="pok"><label>Окупаемость</label><b>{{ "%.2f"|format(д.окупаемость) if д.окупаемость is not none else "—" }}</b><small>мес</small></div>
+  <div class="pok"><label>Рентабельность 36 мес</label><b>{{ "%.0f"|format(д.рентабельность) if д.рентабельность is not none else "—" }}</b><small>%</small></div>
+  {% if состояние.режим == 'прогон' %}
+    <div class="pok"><label>Доработано</label><b>{{ д.доработано }}</b><small>шт</small></div>
+    <div class="pok"><label>Окончательный брак</label><b>{{ д.брак }}</b><small>шт</small></div>
+  {% endif %}
+</div>
+
+<div class="panel">
+  <div class="panel-head"><h2>Что можно сделать</h2>
+    <span class="hint">подбор по текущему ограничению</span></div>
+  {% if меры %}
+    <div class="меры">
+      {% for м in меры %}
+        <article class="мера">
+          <header><b>{{ м.название }}</b><span class="цена">{{ "{:,.0f}".format(м.цена).replace(",", " ") }} ₽</span></header>
+          <p>Выпуск {{ "%.2f"|format(м.выпуск) }} шт/ч · эффект
+             {{ "{:,.0f}".format(м.эффект).replace(",", " ") }} ₽/мес ·
+             окупаемость {{ "%.2f мес"|format(м.окупаемость) if м.окупаемость else "не окупается" }}</p>
+          <form method="post" action="{{ url_for('primenit') }}">
+            <input type="hidden" name="nazad" value="{{ request.path }}">
+            <input type="hidden" name="klyuch" value="{{ м.ключ }}">
+            <input type="hidden" name="znachenie" value="{{ м.значение }}">
+            <button class="кн ж м" type="submit">Проверить эту меру</button>
+          </form>
+        </article>
+      {% endfor %}
+    </div>
+  {% else %}
+    <p class="note">Меры подбираются для роли «Руководитель». Войди, чтобы увидеть варианты.</p>
+  {% endif %}
+</div>
+<div class="panel" id="тур">
+  <div class="panel-head"><h2>Объёмная модель участка</h2>
+    <span class="hint">потяни — поворот · колесо — наезд · клик по метке — наведение</span></div>
+  <div class="сцена-полотно">
+    <canvas id="тур-полотно"></canvas>
+    <div class="тур-метки" id="тур-метки"></div>
+    <div class="сцена-подпись">Ограничение: {{ д.узкие|join(", ") if д.узкие else "участок остановлен" }}</div>
+  </div>
+  <p class="note">Сцена читает то же состояние, что и цифры выше: число станков и людей,
+     скорость потока и подсветка ограничения меняются при переключении сценария.</p>
+</div>
+<script src="{{ url_for('static', filename='tour.js') }}"></script>
+<script>
+  if (window.Тур) {
+    Тур(document.getElementById('тур-полотно'),
+        document.getElementById('тур-метки'),
+        "{{ url_for('api_sostoyanie') }}");
+  }
+</script>
 {% endblock %}

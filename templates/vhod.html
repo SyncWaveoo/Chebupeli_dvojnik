@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Вход · Цифровой двойник ШГН</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Russo+One&family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body class="страница-входа">
+
+<canvas id="фон" class="фон-полотно"></canvas>
+
+<div class="вход-сетка">
+  <section class="вход-левая">
+    <div class="вход-знак">
+      <svg viewBox="0 0 44 44" width="52" height="52" aria-hidden="true">
+        <defs>
+          <linearGradient id="знакВход" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#FFDB3D"/>
+            <stop offset="55%" stop-color="#FFC61A"/>
+            <stop offset="100%" stop-color="#FF9500"/>
+          </linearGradient>
+        </defs>
+        <rect x="1.5" y="1.5" width="41" height="41" rx="12" fill="url(#знакВход)"/>
+        <rect x="1.5" y="1.5" width="41" height="41" rx="12" fill="none" stroke="#0A0B0E" stroke-width="1.6"/>
+        <g stroke="#0A0B0E" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M13 31 L20.5 9 L23.5 9 L31 31"/>
+          <path d="M15.7 24 L28.3 24 M17.6 17.5 L26.4 17.5"/>
+          <path d="M13 31 L26.4 17.5 M31 31 L17.6 17.5"/>
+          <path d="M20.5 9 L22 5 L23.5 9"/>
+        </g>
+        <circle cx="22" cy="5" r="2.3" fill="#0A0B0E"/>
+        <rect x="10" y="31.4" width="24" height="2.6" rx="1.3" fill="#0A0B0E"/>
+        <circle cx="22" cy="27.5" r="4.6" fill="#0A0B0E"/>
+        <circle cx="22" cy="27.5" r="2" fill="#FFDB3D"/>
+      </svg>
+      <div><b>ЦИФРОВОЙ ДВОЙНИК</b><small>УЧАСТОК ВТУЛОК ШГН</small></div>
+    </div>
+
+    <h1 class="вход-заголовок">Проверь изменение<br><em>до внедрения</em></h1>
+    <p class="вход-под">Модель участка, поиск ограничения, сценарии «что если»
+      и объёмная сцена, которая перестраивается вместе с расчётом.</p>
+
+    <canvas id="качалка" class="качалка-полотно" aria-label="Станок-качалка в работе"></canvas>
+
+    <ul class="вход-факты">
+      <li><i>01</i><span>Пять этапов У0–У4, пять ресурсов, семь сценариев</span></li>
+      <li><i>02</i><span>Ограничение находится само и переезжает при изменениях</span></li>
+      <li><i>03</i><span>Быстрая оценка и событийный прогон потока</span></li>
+    </ul>
+
+    <p class="вход-сноска">Данные синтетические · 152-ФЗ: храним логин, хэш пароля и роль</p>
+  </section>
+
+  <section class="вход-правая">
+    <div class="вход-карточка">
+      <div class="вход-табы">
+        <button type="button" class="вход-таб вкл" data-режим="вход">Вход</button>
+        <button type="button" class="вход-таб" data-режим="регистрация">Регистрация</button>
+      </div>
+
+      <p class="вход-подпись">ФТ-06 · авторизация и роли</p>
+
+      {% if ошибка %}<div class="вход-ошибка">{{ ошибка }}</div>{% endif %}
+      {% if request.args.get('nazad') %}
+        <div class="вход-подсказка">Войдите как Руководитель, чтобы менять сценарии и запускать прогон.</div>
+      {% endif %}
+
+      <form method="post" action="{{ url_for('vhod') }}" id="форма-входа" novalidate>
+        <input type="hidden" name="nazad" value="{{ request.args.get('nazad', '') }}">
+        <input type="hidden" name="действ" id="действ" value="вход">
+
+        <label class="вход-поле">
+          <span>Логин</span>
+          <input type="text" name="логин" id="логин" autocomplete="username" placeholder="например, lead" required>
+        </label>
+
+        <label class="вход-поле">
+          <span>Пароль</span>
+          <input type="password" name="пароль" id="пароль" autocomplete="current-password" placeholder="от 6 символов" required>
+        </label>
+
+        <div class="вход-роли" id="блок-ролей" hidden>
+          <span class="вход-роли-заг">Роль · определяет доступные действия</span>
+          <div class="вход-роли-сетка">
+            <label class="роль-карта"><input type="radio" name="роль" value="Гость"><b>Гость</b><small>Тур и метрики</small></label>
+            <label class="роль-карта вкл"><input type="radio" name="роль" value="Руководитель" checked><b>Руководитель</b><small>Сценарии и прогон</small></label>
+            <label class="роль-карта"><input type="radio" name="роль" value="Администратор"><b>Администратор</b><small>Наборы данных</small></label>
+          </div>
+          <label class="вход-согласие">
+            <input type="checkbox" id="согласие">
+            <span>Согласен на обработку данных в объёме: логин, хэш пароля, роль. ФИО и контакты не собираются.</span>
+          </label>
+        </div>
+
+        <button class="вход-кнопка" type="submit" id="отправить">Войти в систему</button>
+      </form>
+
+      <a class="вход-гость" href="{{ url_for('centr') }}">Продолжить гостем · без входа</a>
+
+      <div class="вход-демо">
+        <b>Демо-доступы</b>
+        <button type="button" class="демо-чип" data-логин="lead" data-пароль="lead123">lead / lead123 · Руководитель</button>
+        <button type="button" class="демо-чип" data-логин="admin" data-пароль="admin123">admin / admin123 · Администратор</button>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script src="{{ url_for('static', filename='neft.js') }}"></script>
+<script>
+(function(){
+  var фон = document.getElementById('фон');
+  var кач = document.getElementById('качалка');
+  if (window.Нефть) { Нефть.фон(фон); Нефть.качалка(кач); }
+
+  var режим = 'вход';
+  var табы = document.querySelectorAll('.вход-таб');
+  var блокРолей = document.getElementById('блок-ролей');
+  var кнопка = document.getElementById('отправить');
+  var действ = document.getElementById('действ');
+
+  табы.forEach(function(т){
+    т.addEventListener('click', function(){
+      режим = т.dataset.режим;
+      табы.forEach(function(x){ x.classList.toggle('вкл', x === т); });
+      блокРолей.hidden = режим !== 'регистрация';
+      действ.value = режим;
+      кнопка.textContent = режим === 'вход' ? 'Войти в систему' : 'Создать учётную запись';
+      document.getElementById('пароль').autocomplete = режим === 'вход' ? 'current-password' : 'new-password';
+    });
+  });
+
+  document.querySelectorAll('.роль-карта').forEach(function(к){
+    к.addEventListener('click', function(){
+      document.querySelectorAll('.роль-карта').forEach(function(x){ x.classList.remove('вкл'); });
+      к.classList.add('вкл');
+    });
+  });
+
+  document.querySelectorAll('.демо-чип').forEach(function(ч){
+    ч.addEventListener('click', function(){
+      document.getElementById('логин').value = ч.dataset.логин;
+      document.getElementById('пароль').value = ч.dataset.пароль;
+      кнопка.focus();
+    });
+  });
+
+  document.getElementById('форма-входа').addEventListener('submit', function(е){
+    var л = document.getElementById('логин').value.trim();
+    var п = document.getElementById('пароль').value;
+    if (л.length < 3 || п.length < 6) {
+      е.preventDefault();
+      alert('Логин от 3 символов, пароль от 6.');
+      return;
+    }
+    if (режим === 'регистрация' && !document.getElementById('согласие').checked) {
+      е.preventDefault();
+      alert('Нужно согласие на обработку данных.');
+    }
+  });
+})();
+</script>
+</body>
+</html>

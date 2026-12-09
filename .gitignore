@@ -2,3 +2,4 @@
 __pycache__/
 twin.db
 .DS_Store
+.secret

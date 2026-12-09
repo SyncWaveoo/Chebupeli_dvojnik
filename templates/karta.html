@@ -1,80 +1,125 @@
 {% extends "base.html" %}
 {% block zagolovok %}Карта потока{% endblock %}
 {% block soderzhimoe %}
-
 {% set процесс = данные.процесс %}
 {% set д = данные.д %}
 
 <div class="page-head">
   <h1>Карта потока</h1>
-  <p class="lead">
-    {{ процесс.name }} ( сценарий <b>{{ данные.сценарий.code }}</b>) ·
-    партия <b>{{ процесс.parameters.batch_size }}</b> шт ·
-    режим <b>{{ состояние.режим }}</b>
-  </p>
+  <p class="lead">{{ процесс.name }} · сценарий <b>{{ данные.сценарий.code }}</b> ·
+     партия <b>{{ процесс.parameters.batch_size }}</b> шт · режим <b>{{ состояние.режим }}</b></p>
 </div>
 
 <div class="strip">
   <div class="strip-item"><span>Выпуск</span><b>{{ "%.2f"|format(д.выпуск) }}</b><small>шт/ч</small></div>
-  <div class="strip-item"><span>Такт</span><b>{{ "%.2f"|format(д.выпуск and 60 / д.выпуск or 0) }}</b><small>мин</small></div>
+  <div class="strip-item"><span>Такт</span><b>{{ "%.2f"|format(60 / д.выпуск if д.выпуск else 0) }}</b><small>мин</small></div>
   <div class="strip-item"><span>Запасы</span><b>{{ "%.2f"|format(д.запасы) }}</b><small>шт</small></div>
-  <div class="strip-item"><span>Цикл партии</span><b>{{ "%.1f"|format(д.цикл) if д.цикл is not none else "-" }}</b><small>мин</small></div>
-  <div class="strip-item accent"><span>Ограничение</span><b class="tight">{{ д.узкие|join(", ") if д.узкие else "остановлен" }}</b></div>
+  <div class="strip-item"><span>Цикл партии</span><b>{{ "%.1f"|format(д.цикл) if д.цикл is not none else "—" }}</b><small>мин</small></div>
+  <div class="strip-item accent"><span>Ограничение</span>
+    <b class="tight">{{ д.узкие|join(", ") if д.узкие else "остановлен" }}</b></div>
 </div>
 
 <div class="panel">
-  <div class="panel-head"><h2>Технологический маршрут</h2><span class="hint">желтым отмечен ограничивающий ресурс</span></div>
+  <div class="panel-head"><h2>Технологический маршрут</h2>
+    <span class="hint">втулки идут по конвейеру · перед ограничением собирается очередь</span></div>
   <div class="scroll-x">
-  <svg viewBox="0 0 1100 210" class="karta" role="img" aria-label="Маршрут этапов">
+  <svg viewBox="0 0 1100 330" class="karta" id="маршрут" role="img" aria-label="Маршрут этапов и поток втулок">
     <defs>
-      <pattern id="hazard" width="12" height="12" patternUnits="userSpcaeOnUse" patternTransform="rotate(-45)">
-        <rect width="12" height="12" fill="#FFDB3D"/><rect width="6" height="12" fill="#0C0D10"/>
+      <pattern id="штрих" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)">
+        <rect width="12" height="12" fill="#FFDB3D"/><rect width="6" height="12" fill="#0A0B0E"/>
       </pattern>
-      <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <marker id="стрелка" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
         <path d="M0 0L10 5L0 10z" fill="#FFDB3D"/>
       </marker>
+      <radialGradient id="свечение">
+        <stop offset="0%" stop-color="#FFDB3D" stop-opacity=".42"/>
+        <stop offset="100%" stop-color="#FFDB3D" stop-opacity="0"/>
+      </radialGradient>
+      <linearGradient id="дорожка" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#22262E"/>
+        <stop offset="50%" stop-color="#12151A"/>
+        <stop offset="100%" stop-color="#22262E"/>
+      </linearGradient>
+      <filter id="мягко"><feGaussianBlur stdDeviation="4"/></filter>
     </defs>
-    <rect width="1100" height="210" fill="#0C0D10" rx="12"/>
-    <line x1="20" y1="100" x2="1080" y2="100" stroke="#1C2026" stroke-width="10" stroke-linecap="round"/>
+
+    <rect width="1100" height="330" fill="#0A0B0E" rx="14"/>
+
+    {% set уз_индекс = namespace(зн=2) %}
+    {% for s in процесс.stages %}
+      {% for r in s.resource_ids %}
+        {% if r in д.узкие %}{% set уз_индекс.зн = loop.index0 %}{% endif %}
+      {% endfor %}
+    {% endfor %}
 
     {% for s in процесс.stages %}
-      {% set x = 20 + loop.index0 * 215 %}
+      {% set i = loop.index0 %}
+      {% set x = 20 + i * 215 %}
       {% set ф = namespace(узкий=false) %}
       {% for r in s.resource_ids %}
         {% if r in д.узкие %}{% set ф.узкий = true %}{% endif %}
       {% endfor %}
 
-      {% if not loop.last %}
-        <line x1="{{ x + 197 }}" y1="100" x2="{{ x + 213 }}" y2="100" stroke="#FFDB3D" stroke-width="2" marker-end="url(#arrow)"/>
+      {% if ф.узкий %}
+        <ellipse cx="{{ x + 97 }}" cy="86" rx="132" ry="88" fill="url(#свечение)" filter="url(#мягко)"/>
       {% endif %}
 
-      <rect x="{{ x }}" y="34" width="195" height="132" rx="10"
-            fill="{{ '#FFDB3D' if ф.узкий else '#1C2026' }}"
-            stroke="{{ '#0C0D10' if ф.узкий else '#29303B' }}" stroke-width="2"/>
-      {% if ф.узкий %}<rect x="{{ x + 2 }}" y="156" width="191" height="8" rx="3" fill="url(#hazard)"/>{% endif %}
+      <g class="узел-группа" style="animation-delay:{{ i * 70 }}ms">
+        <rect x="{{ x }}" y="18" width="195" height="136" rx="12"
+              fill="{{ '#FFDB3D' if ф.узкий else '#181B22' }}"
+              stroke="{{ '#0A0B0E' if ф.узкий else '#2C313B' }}" stroke-width="2"
+              class="{{ 'узкое-место' if ф.узкий else '' }}"/>
+        {% if ф.узкий %}<rect x="{{ x + 2 }}" y="144" width="191" height="8" rx="3" fill="url(#штрих)"/>{% endif %}
 
-      <text x="{{ x + 14 }}" y="58" font-size="12" font-family="ui-monospace, monospace" font-weight="700"
-            fill="{{ '#736218' if ф.узкий else '#FFDB3D' }}">{{ s.id }}</text>
-      <text x="{{ x + 181 }}" y="58" font-size="9" text-anchor="end" font-weight="700"
-            fill="{{ '#736218' if ф.узкий else '#7E858F' }}">{{ s.stage_type }}</text>
-      <text x="{{ x + 14 }}" y="84" font-size="13.5" font-weight="700"
-            fill="{{ '#0C0D10' if ф.узкий else '#FFFFFF' }}">{{ s.name }}</text>
-      <text x="{{ x + 14 }}" y="110" font-size="13" font-family="ui-monospace, monospace"
-            fill="{{ '#736218' if ф.узкий else '#A9BAD6' }}">
-        {{ процесс.parameters[s.duration_min_param] }} мин/{{ 'партию' if s.time_basis == 'per_batch' else 'шт'}}
-      </text>
-      <text x="{{ x + 14 }}" y="132" font-size="10.5"
-            fill="{{ '#736218' if ф.узкий else '#7E858F' }}">{{ s.resource_ids|join(" + ") }}</text>
-      {% if ф.узкий %}
-        <text x="{{ x + 14 }}" y="150" font-size="9.5" font-qeight="800" fill="#0C0D10" letter-spacing="0.6">ОГРАНИЧЕНИЕ</text>
+        <text x="{{ x + 15 }}" y="44" font-size="13" font-family="JetBrains Mono" font-weight="700"
+              fill="{{ '#5C4D0D' if ф.узкий else '#FFDB3D' }}">{{ s.id }}</text>
+        <text x="{{ x + 180 }}" y="44" font-size="9.5" text-anchor="end" font-weight="700"
+              fill="{{ '#5C4D0D' if ф.узкий else '#6E7681' }}">{{ s.stage_type }}</text>
+        <text x="{{ x + 15 }}" y="72" font-size="14.5" font-weight="700"
+              fill="{{ '#0A0B0E' if ф.узкий else '#FFFFFF' }}">{{ s.name }}</text>
+        <text x="{{ x + 15 }}" y="100" font-size="13.5" font-family="JetBrains Mono"
+              fill="{{ '#5C4D0D' if ф.узкий else '#C4C9D1' }}">
+          {{ процесс.parameters[s.duration_min_param] }} мин/{{ 'партию' if s.time_basis == 'per_batch' else 'шт' }}</text>
+        <text x="{{ x + 15 }}" y="124" font-size="11"
+              fill="{{ '#5C4D0D' if ф.узкий else '#6E7681' }}">{{ s.resource_ids|join(" + ") }}</text>
+        {% if ф.узкий %}
+          <text x="{{ x + 15 }}" y="140" font-size="9.5" font-weight="800" fill="#0A0B0E">ОГРАНИЧЕНИЕ</text>
+        {% endif %}
+      </g>
+
+      <line x1="{{ x + 97 }}" y1="154" x2="{{ x + 97 }}" y2="228"
+            stroke="{{ '#FFDB3D' if ф.узкий else '#2C313B' }}" stroke-width="{{ 2.5 if ф.узкий else 1.5 }}"
+            stroke-dasharray="4 5" opacity="{{ .9 if ф.узкий else .5 }}"/>
+      <circle cx="{{ x + 97 }}" cy="228" r="{{ 5 if ф.узкий else 3.5 }}"
+              fill="{{ '#FFDB3D' if ф.узкий else '#3A4048' }}"/>
+
+      {% if not loop.last %}
+        <line x1="{{ x + 197 }}" y1="86" x2="{{ x + 213 }}" y2="86"
+              stroke="#FFDB3D" stroke-width="2.5" marker-end="url(#стрелка)" opacity=".75"/>
       {% endif %}
     {% endfor %}
+
+    <rect x="20" y="240" width="1060" height="26" rx="13" fill="url(#дорожка)" stroke="#2C313B" stroke-width="1.5"/>
+    <line x1="34" y1="253" x2="1066" y2="253" stroke="#FFDB3D" stroke-width="1.5"
+          class="поток-линия" opacity=".28"/>
+    <g id="втулки"></g>
+
+    <g id="очередь-метка" opacity="0">
+      <rect id="очередь-фон" x="0" y="278" width="150" height="24" rx="8" fill="#FC4242" opacity=".16" stroke="#FC4242" stroke-width="1.2"/>
+      <text id="очередь-текст" x="0" y="294" font-size="11" font-family="JetBrains Mono" font-weight="700" fill="#FF8A8A">очередь</text>
+    </g>
+
+    <text x="20" y="318" font-size="11" fill="#6E7681" font-family="JetBrains Mono">
+      поток {{ "%.2f"|format(д.выпуск) }} шт/ч · такт {{ "%.2f"|format(60 / д.выпуск if д.выпуск else 0) }} мин ·
+      запас в потоке {{ "%.2f"|format(д.запасы) }} шт
+    </text>
   </svg>
   </div>
 </div>
 
 <div class="panel">
-  <div class="panel-head"><h2>Загрузка ресурсов</h2><span class="hint">перегрузка · простой · норма</span></div>
+  <div class="panel-head"><h2>Загрузка ресурсов</h2>
+    <span class="hint">перегрузка · простой · норма</span></div>
   <div class="loads">
     {% for r in процесс.resources %}
       {% set ст = д.ресурсы.get(r.id) %}
@@ -84,9 +129,9 @@
           <span class="load-name">{{ r.name }}</span>
           <span class="load-val">{{ "%.1f"|format(з) }}%</span>
         </div>
-        <div class="load-bar"><i style="width: {{ [з, 100]|min }}%"></i></div>
+        <div class="load-bar"><i style="width:{{ [з,100]|min }}%"></i></div>
         <div class="load-tag">
-          {% if з >= 99.9 %}перегрузка – ограничивает выпуск
+          {% if з >= 99.9 %}перегрузка — ограничивает выпуск
           {% elif з < 60 %}простой {{ "%.1f"|format(100 - з) }}%
           {% else %}норма{% endif %}
         </div>
@@ -102,39 +147,120 @@
     {% if t.t1 is none or s.end_min > t.t1 %}{% set t.t1 = s.end_min %}{% endif %}
   {% endfor %}
   {% set span = (t.t1 - t.t0) if t.t1 is not none and t.t1 > t.t0 else 1 %}
-
   <div class="panel">
-    <div class="panel-head">
-      <h2>Занятость ресурсов по времени</h2>
-      <span class="hint">окно измерения {{ "%.0f"|format(t.t0) }}–{{ "%.0f"|format(t.t1) }} мин</span>
-    </div>
+    <div class="panel-head"><h2>Занятость ресурсов во времени</h2>
+      <span class="hint">окно {{ "%.0f"|format(t.t0) }}–{{ "%.0f"|format(t.t1) }} мин</span></div>
     <div class="scroll-x">
-    <svg viewBox="0 0 1100 {{ процесс.resources|length * 34 + 54 }}" class="gantt" role="img" aria-label="Диаграмма занятости">
-      <rect width="1100" height="{{ процесс.resources|length * 34 + 54 }}" fill="#0C0D10" rx="12"/>
+    <svg viewBox="0 0 1100 {{ процесс.resources|length * 36 + 56 }}" class="gantt">
+      <rect width="1100" height="{{ процесс.resources|length * 36 + 56 }}" fill="#0A0B0E" rx="14"/>
       {% for r in процесс.resources %}
-        {% set y = 20 + loop.index0 * 34 %}
-        <text x="16" y="{{ y + 15}}" font-size="11.5" fill="#A9BAD6" font-weight="600">{{ r.name }}</text>
-        <rect x="200" y="{{ y }}" width="880" height="22" rx="4" fill="#1C2026"/>
+        {% set y = 22 + loop.index0 * 36 %}
+        <text x="16" y="{{ y + 16 }}" font-size="12.5" fill="#C4C9D1" font-weight="600">{{ r.name }}</text>
+        <rect x="210" y="{{ y }}" width="870" height="24" rx="5" fill="#181B22"/>
         {% for s in д.диаграмма %}
           {% if s.resource_id == r.id %}
-            {% set sx = 200 + (s.start_min - t.t0) / span * 880 %}
-            {% set sw = (s.end_min - s.start_min) / span * 880 %}
-            <rect x="{{ "%.2f"|format(sx) }}" y="{{ y }}" width="{{ "%.2f"|format([sw, 0.6]|max) }}" height="22"
-                  fill="{{ {'working':'#FFDB3D','setup':'#FF9500','blocked':'#FC4242','starved':'#3A4048','waiting':'#2F80ED','down':'#8A1F1F'}.get(s.state, '#1C2026') }}">
-              <title>{{ s.state }} · {{ "%.1f"|format(s.start_min) }}-{{ "%.1f"|format(s.end_min) }} мин</title>
-            </rect>
+            {% set sx = 210 + (s.start_min - t.t0) / span * 870 %}
+            {% set sw = (s.end_min - s.start_min) / span * 870 %}
+            <rect x="{{ "%.2f"|format(sx) }}" y="{{ y }}" width="{{ "%.2f"|format([sw, 0.7]|max) }}" height="24"
+                  fill="{{ {'working':'#FFDB3D','setup':'#FF9500','blocked':'#FC4242','starved':'#3A4048','waiting':'#4A9EFF','down':'#C2554F'}.get(s.state, '#2C313B') }}"/>
           {% endif %}
         {% endfor %}
       {% endfor %}
-      {% set ly = процесс.resources|length * 34 + 30 %}
-      {% for l in [['#FFDB3D','обработка'],['#FF9500','наладка'],['#FC4242','блокировка'],['#3A4048','голодание'],['#2F80ED','ожидание'],['#8A1F1F','отказ']] %}
-        <rect x="{{ 200 + loop.index0 *148 }}" y="{{ ly - 9 }}" width="11" height="11" rx="2" fill="{{ l[0] }}"/>
-        <text x="{{ 216 + loop.index0 * 148 }}" y="{{ ly }}" font-size="10.5" fill="#9AA0AA">{{ l[1] }}</text>
+      {% set ly = процесс.resources|length * 36 + 32 %}
+      {% for l in [['#FFDB3D','обработка'],['#FF9500','наладка'],['#FC4242','блокировка'],['#3A4048','голодание'],['#4A9EFF','ожидание'],['#C2554F','отказ']] %}
+        <rect x="{{ 210 + loop.index0 * 146 }}" y="{{ ly - 10 }}" width="12" height="12" rx="3" fill="{{ l[0] }}"/>
+        <text x="{{ 228 + loop.index0 * 146 }}" y="{{ ly }}" font-size="11" fill="#9AA1AC">{{ l[1] }}</text>
       {% endfor %}
     </svg>
     </div>
-    <p class="note">Красные полосы – станок сделал деталь, но выгрузить некуда. Серые – ресурс готов, но деталей нет. Это то, чего не показывает расчёт по формуле.</p>
+    <p class="note">Красные полосы — станок сделал деталь, но выгрузить некуда.
+       Серые — ресурс готов, но деталей нет. Этого не показывает расчёт по формуле.</p>
   </div>
 {% endif %}
 
+<script>
+(function(){
+  var слой = document.getElementById('втулки');
+  if (!слой) return;
+
+  var выпуск = {{ д.выпуск or 0 }};
+  var узкий = {{ уз_индекс.зн }};
+  var начало = 34, конец = 1066, длина = конец - начало;
+  var центрУзла = 20 + узкий * 215 + 97;
+  var зонаВхода = центрУзла - 150, зонаВыхода = центрУзла + 40;
+  var штук = 16, прошлый = 0, метка = document.getElementById('очередь-метка');
+  var мФон = document.getElementById('очередь-фон'), мТекст = document.getElementById('очередь-текст');
+  var NS = 'http://www.w3.org/2000/svg';
+  var втулки = [];
+
+  function сделать(i){
+    var g = document.createElementNS(NS, 'g');
+    var ореол = document.createElementNS(NS, 'circle');
+    ореол.setAttribute('r','13'); ореол.setAttribute('fill','#FFDB3D'); ореол.setAttribute('opacity','.14');
+    var тень = document.createElementNS(NS, 'ellipse');
+    тень.setAttribute('cx','0'); тень.setAttribute('cy','11'); тень.setAttribute('rx','7'); тень.setAttribute('ry','2.2');
+    тень.setAttribute('fill','#000'); тень.setAttribute('opacity','.45');
+    var тело = document.createElementNS(NS, 'circle');
+    тело.setAttribute('r','7.5'); тело.setAttribute('fill','#12151A');
+    тело.setAttribute('stroke','#FFDB3D'); тело.setAttribute('stroke-width','2.6');
+    var откр = document.createElementNS(NS, 'circle');
+    откр.setAttribute('r','2.8'); откр.setAttribute('fill','none');
+    откр.setAttribute('stroke','#C9A227'); откр.setAttribute('stroke-width','1.3');
+    var блик = document.createElementNS(NS, 'path');
+    блик.setAttribute('d','M-4.4 -4.4 A 6.2 6.2 0 0 1 1.6 -6.4');
+    блик.setAttribute('stroke','#FFF6C9'); блик.setAttribute('stroke-width','1.4');
+    блик.setAttribute('fill','none'); блик.setAttribute('opacity','.8');
+    g.appendChild(ореол); g.appendChild(тень); g.appendChild(тело); g.appendChild(откр); g.appendChild(блик);
+    слой.appendChild(g);
+    return {г:g, ореол:ореол, тело:тело, x: начало + i*(длина/штук), фаза: Math.random()*6.28};
+  }
+  for (var i=0;i<штук;i++) втулки.push(сделать(i));
+
+  function кадр(теперь){
+    requestAnimationFrame(кадр);
+    var dt = Math.min(.05,(теперь-прошлый)/1000); прошлый = теперь;
+    if (выпуск <= 0){
+      втулки.forEach(function(в){ в.г.setAttribute('opacity','.18'); });
+      метка.setAttribute('opacity','0');
+      return;
+    }
+    var база = 46 * (выпуск/10);
+    втулки.sort(function(a,b){ return a.x - b.x; });
+
+    for (var i=0;i<втулки.length;i++){
+      var в = втулки[i];
+      var скорость = база;
+      if (в.x > зонаВхода && в.x < зонаВыхода) скорость = база * 0.22;
+      var перед = втулки[i+1];
+      if (перед){
+        var зазор = перед.x - в.x;
+        if (зазор < 20) скорость = Math.min(скорость, база * Math.max(0, (зазор-9)/11));
+      }
+      в.x += скорость*dt;
+      if (в.x > конец){ в.x = начало; }
+      в.фаза += dt*3;
+      var y = 253 + Math.sin(в.фаза)*0.9;
+      в.г.setAttribute('transform','translate('+в.x.toFixed(1)+','+y.toFixed(1)+')');
+      в.г.setAttribute('opacity','1');
+      var вОчереди = в.x > зонаВхода && в.x < зонаВыхода;
+      в.тело.setAttribute('stroke', вОчереди ? '#FC4242' : '#FFDB3D');
+      в.ореол.setAttribute('fill', вОчереди ? '#FC4242' : '#FFDB3D');
+      в.ореол.setAttribute('opacity', вОчереди ? '.22' : '.14');
+    }
+
+    var вОчередиСчёт = втулки.filter(function(в){ return в.x > зонаВхода && в.x < зонаВыхода; }).length;
+    if (вОчередиСчёт >= 3){
+      var lx = Math.max(24, Math.min(920, центрУзла - 75));
+      мФон.setAttribute('x', lx);
+      мТекст.setAttribute('x', lx + 12);
+      мТекст.textContent = 'очередь: ' + вОчередиСчёт + ' шт';
+      мФон.setAttribute('width', 132);
+      метка.setAttribute('opacity','1');
+    } else {
+      метка.setAttribute('opacity','0');
+    }
+  }
+  requestAnimationFrame(кадр);
+})();
+</script>
 {% endblock %}
