@@ -1,0 +1,21 @@
+{
+  "check": "ТС-06",
+  "date": "2026-12-08",
+  "command": "python test_simulation.py --benchmark",
+  "dataset": "shgn-s0-v1",
+  "scenario": "S0",
+  "seed": 17,
+  "settings": {"warmup_min": 480, "duration_min": 60000, "trace": true},
+  "timed_operation": "Вызов прогон() от входа до возврата показателей, журнала и диаграммы. Загрузка файла процесса и отрисовка сайта вне замера.",
+  "machine": {
+    "cpu": "AMD Ryzen 7 5700U with Radeon Graphics",
+    "logical_processors": 16,
+    "physical_memory_visible_gib": 7.3,
+    "os": "Windows 10 Pro 22H2, сборка 19045",
+    "python": "CPython 3.12.16, AMD64"
+  },
+  "completed_pieces_per_run": 10000,
+  "events_per_run": 93000,
+  "elapsed_seconds": [0.498, 0.494, 0.474, 0.479, 0.480],
+  "limit_seconds": 2
+}

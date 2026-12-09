@@ -44,7 +44,7 @@ class FlowSimulation:
         if type(seed) is not int:
             raise ValueError("Зерно генератора должно быть целым числом")
         known = {"duration_min", "warmup_min", "spread", "reject_probability", "inspection_stage_id",
-                 "arrival_per_hour", "trace", "buffers", "failures"}
+                 "arrival_per_hour", "trace", "buffers", "failures", "rework_stage_id", "max_reworks"}
         if settings.keys() - known:
             raise ValueError("Неизвестные настройки прогона: " + ", ".join(sorted(settings.keys() - known)))
         self.rng = random.Random(seed)
@@ -83,10 +83,25 @@ class FlowSimulation:
         self.first = self.ids.index(bounds.get("start_stage_id", self.ids[0]))
         self.last = self.ids.index(bounds.get("end_stage_id", self.ids[-1]))
         self.inspect = self.ids.index(settings.get("inspection_stage_id", self.ids[self.last]))
+        target = settings.get("rework_stage_id")
+        self.rework_stage = self.ids.index(target) if target is not None else None
+        self.max_reworks = settings.get("max_reworks", int(target is not None))
+        if type(self.max_reworks) is not int or self.max_reworks < 0:
+            raise ValueError("max_reworks должно быть целым неотрицательным числом")
+        if self.max_reworks and target is None:
+            raise ValueError("Для доработки нужен rework_stage_id")
+        if target is not None and (self.rework_stage >= self.inspect or
+                                   any(self.is_setup[self.rework_stage:self.inspect+1])):
+            raise ValueError("Доработка должна вести на штучную операцию до штучного контроля")
+        # Отдельная очередь возврата с контроля; прямые межоперационные буферы
+        # сохраняют свою ёмкость. Деталь остаётся в системе с исходным временем прихода.
+        self.returns = deque()
+        self.attempts = {}
+        self.reworked_in_window = set()
         self.window = _value(settings.get("duration_min", params.get("shift_hours", 8)*60), "duration_min")
         if not self.window:
             raise ValueError("Интервал измерения должен быть положительным")
-        self.start = _value(settings.get("warmup_min", self.window), "warmup_min")
+        self.start = _value(settings.get("warmup_min", params.get("shift_hours", 8)*60), "warmup_min")
         self.stop = self.start + self.window
         self.spread = _value(settings.get("spread", 0), "spread")
         self.scrap = _value(settings.get("reject_probability", 0), "reject_probability")
@@ -112,6 +127,8 @@ class FlowSimulation:
             raise ValueError("Ёмкость буфера должна быть целой неотрицательной или null")
         self.queues = [deque() for _ in self.stages]
         self.finished = [deque() for _ in self.stages]
+        self.finite_inputs = [i for i in range(1, n) if self.limits[i] is not None]
+        self.receiver_minutes = defaultdict(float)
         self.events = []
         self.serial = count()
         self.now = 0
@@ -119,6 +136,7 @@ class FlowSimulation:
         self.cycle_starts, self.cycle_counts = {}, defaultdict(int)
         self.cycle_total = self.cycles = self.good = self.bad = self.wip = 0
         self.lead_total = self.area = 0.0
+        self.empty_minutes = 0.0
         if self.rate:
             self.schedule(0, "arrival", 0)
         for f in settings.get("failures", []):
@@ -205,8 +223,8 @@ class FlowSimulation:
         job.due = self.now + job.remaining
         self.schedule(job.due, "finish", (job, job.version))
 
-    def dispatch(self, i):
-        piece = self.supply(i)
+    def dispatch(self, i, returned=False):
+        piece = self.returns[0] if returned else self.supply(i)
         if piece is None:
             return False
         batch = piece // self.batch
@@ -225,12 +243,12 @@ class FlowSimulation:
             self.again = True
             return True
         queue = self.queues[i]
-        handoff = self.finished[i-1][0] if not queue and i else None
+        handoff = self.finished[i-1][0] if not returned and not queue and i else None
         units = self.assign(i, batch, handoff)
         offset = 0
         # У параллельных линий своя оснастка. Первая деталь очереди может
         # ждать свою линию, пока следующая партия уже может работать на другой.
-        if units is None and i and self.shared[i-1] and len(self.reserved) > 1 and queue:
+        if units is None and not returned and i and self.shared[i-1] and len(self.reserved) > 1 and queue:
             seen = {batch}
             for idx, other in enumerate(queue):
                 other_batch = other // self.batch
@@ -242,7 +260,10 @@ class FlowSimulation:
                         break
         if units is None:
             return False
-        self.take(i, offset)
+        if returned:
+            self.returns.popleft()
+        else:
+            self.take(i, offset)
         minutes = self.duration[i]
         if self.spread:
             minutes = self.rng.triangular(minutes*(1-self.spread), minutes*(1+self.spread), minutes)
@@ -254,7 +275,7 @@ class FlowSimulation:
             self.reserved[key] = {u.resource:u for u in units if u.resource in self.shared[i]}
             for u in self.reserved[key].values():
                 u.reservation = key
-        if i == self.first:
+        if i == self.first and piece not in self.attempts:
             self.cycle_starts.setdefault(batch, self.now)
         for u in units:
             u.job = job
@@ -270,6 +291,7 @@ class FlowSimulation:
 
     def exit_piece(self, piece, rejected):
         self.wip -= 1
+        self.attempts.pop(piece, None)
         arrival = self.arrivals.pop(piece)
         if self.start < self.now <= self.stop:
             self.bad += int(rejected)
@@ -281,7 +303,18 @@ class FlowSimulation:
 
     def transfer(self, job):
         i, batch = job.stage, job.piece//self.batch
-        if i == self.last:
+        rejected = i == self.inspect and self.scrap and self.rng.random() < self.scrap
+        attempts = self.attempts.get(job.piece, 0)
+        if rejected and attempts < self.max_reworks:
+            self.release(job)
+            self.attempts[job.piece] = attempts + 1
+            self.returns.append(job.piece)
+            if self.start < self.now <= self.stop:
+                self.reworked_in_window.add(job.piece)
+            self.record("rework", piece=job.piece, batch=batch, stage_id=self.ids[i],
+                        target_stage_id=self.ids[self.rework_stage], attempt=attempts+1)
+            return
+        if i == self.last and (i == self.inspect or not attempts):
             self.cycle_counts[batch] += 1
             if self.cycle_counts[batch] == self.batch:
                 elapsed = self.now-self.cycle_starts.pop(batch)
@@ -289,7 +322,6 @@ class FlowSimulation:
                 if self.start < self.now <= self.stop:
                     self.cycles += 1
                     self.cycle_total += elapsed
-        rejected = i == self.inspect and self.scrap and self.rng.random() < self.scrap
         if i == len(self.stages)-1 or rejected:
             self.release(job)
             self.exit_piece(job.piece, rejected)
@@ -311,7 +343,7 @@ class FlowSimulation:
             else:
                 del self.prepared[i][batch]
         key = (i, batch)
-        if key in self.reserved:
+        if key in self.reserved and job.piece not in self.attempts:
             self.processed[key] += 1
             if self.processed[key] == self.batch:
                 for u in self.reserved.pop(key).values():
@@ -339,10 +371,14 @@ class FlowSimulation:
                         queue.append(job.piece)
                         self.release(job)
                         self.again = True
+                while i == self.rework_stage and self.returns and self.dispatch(i, returned=True):
+                    pass
                 while (self.queues[i] or (i and self.finished[i-1])) and self.dispatch(i):
                     pass
         waiting = set()
         for i, queue in enumerate(self.queues):
+            if i == self.rework_stage and self.returns:
+                waiting.update(self.required[i])
             if queue or (i and self.finished[i-1]):
                 if not self.is_setup[i] or self.supply(i)//self.batch not in self.prepared[i]:
                     waiting.update(self.required[i])
@@ -373,8 +409,43 @@ class FlowSimulation:
         self.record("failure" if failed else "repair", resource_id=u.resource, unit=u.number)
 
     def advance(self, t):
-        self.area += self.wip * max(0, t-max(self.now,self.start))
+        elapsed = max(0, t-max(self.now,self.start))
+        self.area += self.wip * elapsed
+        if self.wip == 0:
+            self.empty_minutes += elapsed
+        # Относим задержку к занятому принимающему ресурсу. Ресурс с деталью
+        # на выходе сам по себе не становится причиной этой блокировки.
+        if self.finite_inputs and elapsed:
+            receivers = set()
+            for i in self.finite_inputs:
+                if self.finished[i-1]:
+                    for rid in self.required[i]:
+                        pool = self.units[rid]
+                        if pool and all(u.state in ("working", "setup", "down") for u in pool):
+                            receivers.add(rid)
+            for rid in receivers:
+                self.receiver_minutes[rid] += elapsed
         self.now = t
+
+    def bottlenecks(self, resources):
+        missing = [rid for ids in self.required for rid in ids if not self.units[rid]]
+        if missing:
+            return list(dict.fromkeys(missing))
+        # При редких приходах даже медленный приёмник может задержать одну
+        # партию, но участок затем полностью опустевает до следующего прихода.
+        if self.empty_minutes > 1e-9:
+            return []
+        scores = {}
+        for rid, stats in resources.items():
+            load = stats["load_pct"] or 0
+            # Учитываем время, когда этот ресурс непосредственно удерживал
+            # предыдущий этап. Его собственный простой с готовой деталью
+            # уже исключён из busy_min.
+            pressure = 100 * self.receiver_minutes[rid] / self.window
+            if load >= 99.9 or pressure > 0:
+                scores[rid] = load + pressure
+        peak = max(scores.values(), default=0)
+        return [rid for rid, score in scores.items() if math.isclose(score, peak)]
 
     def run(self):
         while self.events and self.events[0][0] <= self.stop:
@@ -414,7 +485,9 @@ class FlowSimulation:
                                   state_minutes=dict(totals))
         exits = self.good+self.bad
         metrics = dict(output_per_hour=self.good*60/self.window, completed_pieces=self.good,
-                       rejected_pieces=self.bad, plan_pieces=self.plan,
+                       rejected_pieces=self.bad, scrap_final_pieces=self.bad,
+                       reworked_pieces=len(self.reworked_in_window), plan_pieces=self.plan,
+                       bottleneck_resource_ids=self.bottlenecks(resources),
                        deviation_pieces=self.good-self.plan if self.plan is not None else None,
                        completed_cycles=self.cycles,
                        batch_cycle_min=self.cycle_total/self.cycles if self.cycles else None,

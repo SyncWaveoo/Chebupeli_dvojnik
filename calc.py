@@ -151,6 +151,16 @@ def аналитика(процесс, сценарий):
     установившегося потока. Наблюдаемый выпуск смены даст событийный прогон.
     None означает, что показатель не определён или для него нет данных.
     """
+    params, investment = _scenario(процесс, сценарий)
+    result = _operating_metrics(процесс, params)
+    base = процесс["parameters"]
+    baseline = result if params == base else _operating_metrics(процесс, base)
+    result.update(_investment_metrics(params, investment, result["output_per_hour"], baseline))
+    result["method"] = "аналитика"
+    return result
+
+
+def _scenario(процесс, сценарий):
     changes = сценарий.get("changes", сценарий)
     base = процесс["parameters"]
     if not isinstance(changes, dict):
@@ -159,17 +169,19 @@ def аналитика(процесс, сценарий):
     if unknown:
         raise ValueError(f"Неизвестные параметры: {', '.join(sorted(unknown))}")
     params = base | changes
-    result = _operating_metrics(процесс, params)
-    baseline = result if params == base else _operating_metrics(процесс, base)
     investment = _optional_amount(
         сценарий.get("investment_rub", None if changes else 0), "investment_rub"
     )
+    return params, investment
+
+
+def _investment_metrics(params, investment, output, baseline):
     days = _optional_amount(params.get("workdays_month"), "workdays_month")
     horizon = _optional_amount(params.get("roi_horizon_months"), "roi_horizon_months")
     margin = baseline["margin_rub_pc"]
     effect = None
     if margin is not None and days is not None and params.get("shift_hours") is not None:
-        gain_per_hour = result["output_per_hour"] - baseline["output_per_hour"]
+        gain_per_hour = output - baseline["output_per_hour"]
         effect = gain_per_hour * margin * params["shift_hours"] * days
     payback = None
     roi = None
@@ -178,14 +190,29 @@ def аналитика(процесс, сценарий):
             payback = investment / effect
         if investment > 0 and horizon is not None:
             roi = (horizon * effect - investment) / investment * 100
-    result.update({
+    return {
         "investment_rub": investment,
         "effect_rub_month": effect,
         "payback_month": payback,
         "roi_horizon_months": horizon,
         "roi_pct": roi,
-    })
-    return result
+    }
+
+
+def _observed_cost(процесс, params, metrics):
+    good = metrics["completed_pieces"]
+    blank = params.get("blank_rub_pc")
+    if not good or blank is None:
+        return None
+    labor_cost = 0.0
+    for spec in процесс["resources"]:
+        minutes = metrics["resources"][spec["id"]]["busy_min"]
+        if minutes:
+            rate = spec.get("rate_rub_per_hour")
+            if rate is None:
+                return None
+            labor_cost += minutes * rate / 60
+    return blank + labor_cost / good
 
 
 def прогон(процесс, сценарий, зерно, настройки=None):
@@ -198,10 +225,24 @@ def прогон(процесс, сценарий, зерно, настройк�
     передача. spread задаёт относительный полуразмах треугольного распределения.
     failures — интервалы {resource_id, unit, at_min, duration_min} от начала
     запуска. reject_probability — вероятность брака на конечном контроле.
+    rework_stage_id задаёт штучный этап возврата с контроля. max_reworks
+    ограничивает число возвратов детали (по умолчанию один при заданном этапе).
+    Без маршрута возврата деталь при браке списывается.
     trace=False отключает запись журнала и диаграммы, сохраняя измерения.
     Времена журнала абсолютны от запуска; показатели измеряются после разогрева.
     """
-    reference = аналитика(процесс, сценарий)
-    params = процесс["parameters"] | сценарий.get("changes", сценарий)
+    params, investment = _scenario(процесс, сценарий)
+    reference = _operating_metrics(процесс, params)
     flow = FlowSimulation(процесс, params, reference["capacity_per_hour"], зерно, настройки or {})
-    return flow.run()
+    result = flow.run()
+    m = result["metrics"]
+    cost = _observed_cost(процесс, params, m)
+    price = params.get("price_rub_pc")
+    base = процесс["parameters"]
+    baseline = reference if params == base else _operating_metrics(процесс, base)
+    m.update(_investment_metrics(params, investment, m["output_per_hour"], baseline))
+    m.update(method="прогон", cost_rub_pc=cost,
+             margin_rub_pc=price-cost if price is not None and cost is not None else None,
+             shift_output=m["completed_pieces"], shift_deviation=m["deviation_pieces"],
+             plan_per_shift=m["plan_pieces"])
+    return result
