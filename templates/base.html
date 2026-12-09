@@ -4,28 +4,47 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block zagolovok %}Цифровой двойник{% endblock %}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Russo+One&family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
+  <canvas id="фон" class="фон-полотно"></canvas>
+
   <header class="shapka">
-    <b class="znak">ЦИФРОВОЙ ДВОЙНИК</b>
+    <b class="znak">
+      <svg viewBox="0 0 44 44" aria-hidden="true">
+        <defs>
+          <linearGradient id="знакФон" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#FFDB3D"/>
+            <stop offset="55%" stop-color="#FFC61A"/>
+            <stop offset="100%" stop-color="#FF9500"/>
+          </linearGradient>
+        </defs>
+        <rect x="1.5" y="1.5" width="41" height="41" rx="12" fill="url(#знакФон)"/>
+        <rect x="1.5" y="1.5" width="41" height="41" rx="12" fill="none" stroke="#0A0B0E" stroke-width="1.6"/>
+        <g stroke="#0A0B0E" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M13 31 L20.5 9 L23.5 9 L31 31"/>
+          <path d="M15.7 24 L28.3 24 M17.6 17.5 L26.4 17.5"/>
+          <path d="M13 31 L26.4 17.5 M31 31 L17.6 17.5"/>
+          <path d="M20.5 9 L22 5 L23.5 9"/>
+        </g>
+        <circle cx="22" cy="5" r="2.3" fill="#0A0B0E"/>
+        <rect x="10" y="31.4" width="24" height="2.6" rx="1.3" fill="#0A0B0E"/>
+        <circle cx="22" cy="27.5" r="4.6" fill="#0A0B0E"/>
+        <circle cx="22" cy="27.5" r="2" fill="#FFDB3D"/>
+      </svg>
+      <span class="znak-txt">ЦИФРОВОЙ ДВОЙНИК<small>УЧАСТОК ШГН</small></span>
+    </b>
     <nav>
       <a href="{{ url_for('karta') }}">Карта потока</a>
       <a href="{{ url_for('centr') }}">Информационный центр</a>
       <a href="{{ url_for('sravnenie') }}">Было / Стало</a>
       <a href="{{ url_for('razbor') }}">Разбор проблем</a>
+      <a href="{{ url_for('proverka') }}">Проверка</a>
     </nav>
-    <form method="post" action="{{ url_for('perehod') }}">
-      <button class="glavnaya-knopka" type="submit">
-        {% if состояние.сценарий == 'S0' %}Перевести в целевое{% else %}Вернуть в текущее{% endif %}
-      </button>
-    </form>
-    <form method="post" action="{{ url_for('rezhim') }}">
-      <input type="hidden" name="nazad" value="{{ request.path }}">
-      <button class="glavnaya-knopka" type="submit">
-        {% if состояние.режим == 'оценка' %}Включить прогон потока{% else %}Вернуть быструю оценку{% endif %} 
-      </button>
-    </form>
+
     <form method="post" action="{{ url_for('vybor') }}">
       <input type="hidden" name="nazad" value="{{ request.path }}">
       <select name="scenariy" class="glavnaya-knopka" onchange="this.form.submit()">
@@ -37,13 +56,42 @@
       </select>
     </form>
 
-    <form method="post" action="{{ url_for('dorabotka') }}">
+    <form method="post" action="{{ url_for('perehod') }}">
       <input type="hidden" name="nazad" value="{{ request.path }}">
       <button class="glavnaya-knopka" type="submit">
-        {% if состояние.доработка %}Выключить доработку{% else %}Включить доработку{% endif %}
+        {% if состояние.сценарий == 'S0' %}Перевести в целевое{% else %}Вернуть в текущее{% endif %}
       </button>
     </form>
+
+    <form method="post" action="{{ url_for('rezhim') }}">
+      <input type="hidden" name="nazad" value="{{ request.path }}">
+      <button class="glavnaya-knopka призрак" type="submit">
+        {% if состояние.режим == 'оценка' %}Прогон потока{% else %}Быстрая оценка{% endif %}
+      </button>
+    </form>
+
+    <form method="post" action="{{ url_for('dorabotka') }}">
+      <input type="hidden" name="nazad" value="{{ request.path }}">
+      <button class="glavnaya-knopka призрак" type="submit">
+        {% if состояние.доработка %}Доработка вкл{% else %}Доработка выкл{% endif %}
+      </button>
+    </form>
+
+    {% if логин %}
+      <span class="znak" style="font-size:11px">{{ логин }} · {{ роль }}</span>
+      <form method="post" action="{{ url_for('vyhod') }}">
+        <button class="glavnaya-knopka призрак" type="submit">Выйти</button>
+      </form>
+    {% else %}
+      <a class="glavnaya-knopka" href="{{ url_for('vhod') }}">Войти</a>
+    {% endif %}
   </header>
+
   <main>{% block soderzhimoe %}{% endblock %}</main>
+
+  <script src="{{ url_for('static', filename='neft.js') }}"></script>
+  <script>
+    if (window.Нефть) { Нефть.фон(document.getElementById('фон')); }
+  </script>
 </body>
 </html>

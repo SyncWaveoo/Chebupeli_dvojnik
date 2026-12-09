@@ -16,45 +16,51 @@
   <a href="#riski">Риски</a>
   <a href="#vosem">Бланк 8D</a>
   <a href="#priemka">Приемка</a>
-  <a href="#rashozhdeniya">Расхождения</a>
 </nav>
 
-{% set ветви = [
-  ['Люди',        '#FFDB3D', '#0C0D10'],
-  ['Оборудование','#FF9500', '#0C0D10'],
-  ['Материалы',   '#2F80ED', '#FFFFFF'],
-  ['Методы',      '#FC4242', '#FFFFFF'],
-  ['Измерения',   '#7A8494', '#0C0D10'],
-  ['Среда',       '#C2554F', '#FFFFFF']
+{% set палитра = [
+  ['#FFDB3D', '#0C0D10'],
+  ['#FF9500', '#0C0D10'],
+  ['#2F80ED', '#FFFFFF'],
+  ['#FC4242', '#FFFFFF'],
+  ['#7A8494', '#0C0D10'],
+  ['#C2554F', '#FFFFFF']
 ] %}
 
 <section class="panel" id="ishikawa">
   <div class="panel-head"><h2>Диаграмма Исикавы</h2>
-    <span class="hint">шесть категорий, восемнадцать причин</span></div>
+    <span class="hint">{{ а.ИСИКАВА|length }} категорий,
+      {{ а.ИСИКАВА.values()|map('length')|sum }} причин</span></div>
   <div class="scroll-x">
-  <svg viewBox="0 0 1180 560" class="ishikawa" role="img" aria-label="Диаграмма причин">
+  <svg viewBox="0 0 1180 560" class="ishikawa" role="img" aria-label="Диаграмма причин длительной наладки">
     <rect width="1180" height="560" fill="#0C0D10" rx="12"/>
     <line x1="40" y1="280" x2="900" y2="280" stroke="#FFDB3D" stroke-width="3"/>
     <path d="M884 270 L900 280 L884 290" fill="#FFDB3D"/>
-    {% for название, цвет, текст in ветви %}
+
+    {% for название, причины in а.ИСИКАВА.items() %}
+      {% set ц = палитра[loop.index0 % 6] %}
       {% set верх = loop.index0 < 3 %}
-      {% set x = 40 + (loop.index0 % 3)* 290 %}
+      {% set x = 40 + (loop.index0 % 3) * 290 %}
       {% set y = 20 if верх else 420 %}
+
       <line x1="{{ x + 125 }}" y1="{{ 140 if верх else 420 }}"
-            x2="{{ x + 185 }}" y2="280" stroke="{{ цвет }}" stroke-width="2.5"/>
-      <circle cx="{{ x + 185 }}" cy="280" r="5" fill="{{ цвет }}"/>
+            x2="{{ x + 185 }}" y2="280" stroke="{{ ц[0] }}" stroke-width="2.5"/>
+      <circle cx="{{ x + 185 }}" cy="280" r="5" fill="{{ ц[0] }}"/>
+
       <rect x="{{ x }}" y="{{ y }}" width="250" height="120" rx="9"
-            fill="#16181D" stroke="{{ цвет }}" stroke-width="1.5"/>
-      <rect x="{{ x }}" y="{{ y }}" width="250" height="26" rx="9" fill="{{ цвет }}"/>
-      <rect x="{{ x }}" y="{{ y + 14 }}" width="250" height="12" fill="{{ цвет }}"/>
+            fill="#16181D" stroke="{{ ц[0] }}" stroke-width="1.5"/>
+      <rect x="{{ x }}" y="{{ y }}" width="250" height="26" rx="9" fill="{{ ц[0] }}"/>
+      <rect x="{{ x }}" y="{{ y + 14 }}" width="250" height="12" fill="{{ ц[0] }}"/>
       <text x="{{ x + 125 }}" y="{{ y + 18 }}" font-size="11.5" font-weight="800"
-            text-ancrot="middle" fill="{{ текст }}" letter-spacing="0.8">{{ название|upper }}</text>
-      {% for п in а.ИСИКАВА[название] %}
-        <circle cx="{{ x + 15 }}" cy="{{ y + 44 + loop.index0 * 24 }}" r="2.5" fill="{{ цвет }}"
-        <text x="{{ x + 26 }}" y="{{ y + 48 + loop.index0 *24 }}" font-size="10.5"
+            text-anchor="middle" fill="{{ ц[1] }}" letter-spacing="0.8">{{ название|upper }}</text>
+
+      {% for п in причины %}
+        <circle cx="{{ x + 15 }}" cy="{{ y + 44 + loop.index0 * 24 }}" r="2.5" fill="{{ ц[0] }}"/>
+        <text x="{{ x + 26 }}" y="{{ y + 48 + loop.index0 * 24 }}" font-size="10.5"
               fill="#D6DAE0">{{ п }}</text>
       {% endfor %}
     {% endfor %}
+
     <rect x="930" y="210" width="230" height="140" rx="12" fill="#FFDB3D" stroke="#0C0D10" stroke-width="2"/>
     <rect x="930" y="210" width="7" height="140" rx="3" fill="#FC4242"/>
     <text x="1045" y="240" font-size="10.5" font-weight="800" text-anchor="middle"
@@ -65,7 +71,7 @@
   </svg>
   </div>
   <p class="note">Категории окрашены той же палитрой, что и состояния ресурсов на карте потока:
-    .people — жёлтый, оборудование — янтарь, материалы — лазурь, методы — киноварь,
+     люди — жёлтый, оборудование — янтарь, материалы — лазурь, методы — киноварь,
      измерения — сталь, среда — бордо.</p>
 </section>
 
@@ -198,20 +204,6 @@
   </div>
   <p class="note">Отклонение — факт минус ожидание. Для времени прогона критерий односторонний:
      не больше двух секунд. Замер: 0,327 с на 10 000 деталей. На компьютере защиты повторить.</p>
-</section>
-
-<section class="panel" id="rashozhdeniya">
-  <div class="panel-head"><h2>Расхождения в документах</h2>
-    <span class="hint">что снять до защиты и кто отвечает</span></div>
-  <div class="scroll-x">
-  <table>
-    <tr><th>Где</th><th>Что не так</th><th>Кто исправляет</th><th>Статус</th></tr>
-    {% for р in а.РАСХОЖДЕНИЯ %}
-      <tr><td>{{ р.где }}</td><td class="soft">{{ р.что }}</td>
-          <td><b>{{ р.кто }}</b></td><td class="soft">{{ р.статус }}</td></tr>
-    {% endfor %}
-  </table>
-  </div>
 </section>
 
 {% endblock %}
