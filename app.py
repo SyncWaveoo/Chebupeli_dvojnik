@@ -1,5 +1,6 @@
 from flask import Flask, render_template, request, redirect, url_for
 import db, bridge, calc, config
+import analiz
 
 app = Flask(__name__)
 db.init_db()
@@ -115,5 +116,8 @@ def proverka():
     return render_template("proverka.html", stroki=stroki, 
                            tekushiy=config.BATCH_SIZE_DEFAULT, состояние=СОСТОЯНИЕ)
 
+@app.route("/razbor")
+def razbor():
+    return render_template("razbor.html", а=analiz, и=analiz.итоги(), состояние=СОСТОЯНИЕ)
 if __name__ == "__main__":
     app.run(debug=True)
