@@ -26,6 +26,23 @@
         {% if состояние.режим == 'оценка' %}Включить прогон потока{% else %}Вернуть быструю оценку{% endif %} 
       </button>
     </form>
+    <form method="post" action="{{ url_for('vybor') }}">
+      <input type="hidden" name="nazad" value="{{ request.path }}">
+      <select name="scenariy" class="glavnaya-knopka" onchange="this.form.submit()">
+        {% for s in список %}
+          <option value="{{ s.code }}" {% if s.code == состояние.сценарий %}selected{% endif %}>
+            {{ s.code }} · {{ s.name }}
+          </option>
+        {% endfor %}
+      </select>
+    </form>
+
+    <form method="post" action="{{ url_for('dorabotka') }}">
+      <input type="hidden" name="nazad" value="{{ request.path }}">
+      <button class="glavnaya-knopka" type="submit">
+        {% if состояние.доработка %}Выключить доработку{% else %}Включить доработку{% endif %}
+      </button>
+    </form>
   </header>
   <main>{% block soderzhimoe %}{% endblock %}</main>
 </body>

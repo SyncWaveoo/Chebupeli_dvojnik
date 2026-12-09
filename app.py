@@ -10,47 +10,39 @@ db.init_db()
 def посчитать(code):
     процесс = bridge.собрать_процесс()
     сценарий = bridge.собрать_сценарий(code)
-    база = calc.аналитика(процесс, bridge.собрать_сценарий("S0"))
 
     if СОСТОЯНИЕ["режим"] == "прогон":
-        результат = calc.прогон(процесс, сценарий, config.SEED)
+        настройки = {}
+        if СОСТОЯНИЕ.get("доработка"):
+            настройки = {"rework_stage_id": "У2", "max_reworks": 1,
+                         "reject_probability": 0.1}
+        результат = calc.прогон(процесс, сценарий, config.SEED, настройки)
         м = результат["metrics"]
-        экон = bridge.экономика_прогона(процесс, м, база)
-        данные = {
-            "выпуск": м["output_per_hour"],
-            "впп": м["lead_time_min"],
-            "запасы": м["wip_pieces"],
-            "план": м["plan_pieces"],
-            "факт": м["completed_pieces"],
-            "отклонение": м["deviation_pieces"],
-            "цикл": м["batch_cycle_min"],
-            "брак": м["rejected_pieces"],
-            "себестоимость": экон["себестоимость"],
-            "маржа": экон["маржа"],
-            "эффект": экон["эффект"],
-            "ресурсы": м["resources"],
-            "журнал": результат["events"],
-            "диаграмма": результат["chart"],
-        }
+        журнал, диаграмма = результат["events"], результат["chart"]
     else:
-        r = calc.аналитика(процесс, сценарий)
-        данные = {
-            "выпуск": r["output_per_hour"],
-            "впп": r["lead_time_min"],
-            "запасы": r["wip_pieces"],
-            "план": r["plan_per_shift"],
-            "факт": r["shift_output"],
-            "отклонение": r["shift_deviation"],
-            "цикл": r["batch_cycle_min"],
-            "брак": 0,
-            "себестоимость": r["cost_rub_pc"],
-            "маржа": r["margin_rub_pc"],
-            "эффект": r["effect_rub_month"],
-            "ресурсы": r["resources"],
-            "журнал": [], "диаграмма": [],
-        }
-    данные["узкие"] = [rid for rid, ст in данные["ресурсы"].items()
-                       if ст.get("load_pct") and ст["load_pct"] >= 99.9]
+        м = calc.аналитика(процесс, сценарий)
+        журнал, диаграмма = [], []
+
+    данные = {
+        "выпуск":         м["output_per_hour"],
+        "впп":            м["lead_time_min"],
+        "запасы":         м["wip_pieces"],
+        "план":           м["plan_per_shift"],
+        "факт":           м["shift_output"],
+        "отклонение":     м["shift_deviation"],
+        "цикл":           м["batch_cycle_min"],
+        "себестоимость":  м["cost_rub_pc"],
+        "маржа":          м["margin_rub_pc"],
+        "эффект":         м["effect_rub_month"],
+        "окупаемость":    м["payback_month"],
+        "рентабельность": м["roi_pct"],
+        "брак":           м["rejected_pieces"],
+        "доработано":     м["reworked_pieces"],
+        "метод":          м["method"],
+        "узкие":          м["bottleneck_resource_ids"],
+        "ресурсы":        м["resources"],
+        "журнал": журнал, "диаграмма": диаграмма,
+    }
     return {"процесс": процесс, "сценарий": сценарий, "д": данные}
 
 @app.route("/")
@@ -97,7 +89,6 @@ def rezhim():
 @app.route("/proverka")
 def proverka():
     процесс = bridge.собрать_процесс()
-    база = calc.аналитика(процесс, bridge.собрать_процесс("S0"))
     этапы = процесс["stages"]
     ресурсы = процесс["resources"]
 
@@ -119,5 +110,22 @@ def proverka():
 @app.route("/razbor")
 def razbor():
     return render_template("razbor.html", а=analiz, и=analiz.итоги(), состояние=СОСТОЯНИЕ)
+
+@app.context_processor
+def obshie():
+    return {"список": db.query("SELECT code, name FROM scenario ORDER BY id")}
+
+@app.route("/vybor", methods=["POST"])
+def vybor():
+    код = request.form.get("scenariy")
+    if db.query("SELECT id FROM scenario WHERE code = ?", (код,)):
+        СОСТОЯНИЕ["сценарий"] = код
+    return redirect(request.form.get("nazad") or url_for("centr"))
+
+@app.route("/dorabotka", methods=["POST"])
+def dorabotka():
+    СОСТОЯНИЕ["доработка"] = not СОСТОЯНИЕ.get("доработка")
+    return redirect(request.form.get("nazad") or url_for("centr"))
+
 if __name__ == "__main__":
     app.run(debug=True)
