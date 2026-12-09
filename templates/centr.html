@@ -11,7 +11,17 @@
   <div class="pok"><label>План смены</label><b>{{ "%.0f"|format(д.план) if д.план is not none else "-" }}</b><small>шт</small></div>
   <div class="pok"><label>Факт смены</label><b>{{ "%.0f"|format(д.факт) }}</b><small>шт</small></div>
   <div class="pok"><label>Отклонение</label><b>{{ "%+.0f"|format(д.отклонение) if д.отклонение is not none else "-" }}</b><small>шт</small></div>
+  <div class="pok"><label>Окупаемость</label>
+    <b>{{ "%.2f"|format(д.окупаемость) if д.окупаемость is not none else "—" }}</b><small>мес</small></div>
+  <div class="pok"><label>Рентабельность за 36 мес</label>
+    <b>{{ "%.0f"|format(д.рентабельность) if д.рентабельность is not none else "—" }}</b><small>%</small></div>
+  <div class="pok"><label>Доработано деталей</label>
+    <b>{{ д.доработано }}</b><small>шт</small></div>
+  <div class="pok"><label>Окончательный брак</label>
+    <b>{{ д.брак }}</b><small>шт</small></div>
 </div>
+<p class="lead">Способ расчёта: <b>{{ д.метод }}</b>. Время протекания и запасы
+   измеряются по-разному в оценке и в прогоне — это разные определения, не расхождение.</p>
 <h2>Экономика</h2>
 <p>Себестоимость {{ "%.2f"|format(д.себестоимость) if д.себестоимость is not none else "-" }} Руб/шт ·
    маржа {{ "%.2f"|format(д.маржа) if д.маржа is not none else "-" }} Руб/шт ·
